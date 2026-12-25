@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: suape
+          POSTGRES_PASSWORD: suape
+          POSTGRES_DB: suape
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U suape"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://suape:suape@localhost:5432/suape
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - name: Migrações num banco vazio
+        run: |
+          export CHAVES_CIFRA=$(uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          uv run alembic upgrade head
+      - run: uv run pytest

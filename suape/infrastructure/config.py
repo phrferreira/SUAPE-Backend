@@ -1,0 +1,24 @@
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Config(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+
+    database_url: SecretStr
+    chaves_cifra: SecretStr
+
+    suap_client_id: str | None = None
+    suap_client_secret: SecretStr | None = None
+
+    resend_api_key: SecretStr | None = None
+    email_remetente: str | None = None
+
+    ciclo_minutos: int = Field(default=30, ge=1)
+
+
+@lru_cache
+def obter_config() -> Config:
+    return Config()

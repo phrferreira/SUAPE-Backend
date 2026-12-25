@@ -1,0 +1,45 @@
+[project]
+name = "suape-backend"
+version = "0.1.0"
+description = "Backend do SUAPE: API e worker que avisam o aluno quando algo muda no SUAP"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "apscheduler>=3.11,<4",
+    "asyncpg>=0.32.0",
+    "cryptography>=51.0.1",
+    "fastapi>=0.168.5",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "pydantic-settings>=2.16.4",
+    "resend>=2.61.2",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "DTZ"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]

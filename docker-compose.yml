@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: suape
+      POSTGRES_PASSWORD: suape
+      POSTGRES_DB: suape
+    ports:
+      # 5433 para não disputar a porta com um PostgreSQL já instalado na máquina
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dados_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suape"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dados_db:
