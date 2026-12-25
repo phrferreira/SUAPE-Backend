@@ -42,6 +42,16 @@ Para entrar com o SUAP, preencha `SUAP_CLIENT_ID` e `SUAP_CLIENT_SECRET` no `.en
 
 A API responde em <http://localhost:8000/health> e a documentação fica em <http://localhost:8000/docs>.
 
+O worker consulta o SUAP a cada `CICLO_MINUTOS`. A primeira consulta só guarda a foto dos dados; os avisos começam na mudança seguinte. Sem `RESEND_API_KEY` e `EMAIL_REMETENTE`, os avisos ficam guardados no banco e saem quando os dois forem preenchidos. <http://localhost:8000/health/worker> mostra se o último ciclo terminou no prazo.
+
+## Adicionar um aviso
+
+1. Fonte: em `infrastructure/suap/sources/`, `caminho(chave)` e `normalizar(itens)`; registre em `suap_consulta_adapter.py` e em `domain/fonte.py`, com o intervalo.
+2. Aviso: em `domain/alerts/`, `comparar(antigo, novo)` e `chave_unica(mudanca, foto)`; registre em `registro.py`.
+3. Consulta: se a fonte for nova, chame-a em `use_cases/consultar_aluno.py`.
+4. E-mail: o texto fica em `infrastructure/email/conteudo.py`.
+5. Testes: duas fixtures (antes e depois), sem dados reais, em `tests/test_avisos.py`.
+
 ## Verificar
 
 ```

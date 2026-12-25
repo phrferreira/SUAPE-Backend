@@ -21,6 +21,8 @@ class Config(BaseSettings):
     email_remetente: str | None = None
 
     ciclo_minutos: int = Field(default=30, ge=1)
+    # Espera antes de cada chamada do worker, para não martelar o SUAP
+    suap_pausa_segundos: float = Field(default=1, ge=0)
 
 
 @lru_cache

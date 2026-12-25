@@ -1,0 +1,19 @@
+{
+  "results": [
+    {
+      "ano_letivo": 2026,
+      "periodo_letivo": 1
+    },
+    {
+      "ano_letivo": 2027,
+      "periodo_letivo": 1
+    },
+    {
+      "ano_letivo": 2025,
+      "periodo_letivo": 1
+    }
+  ],
+  "count": 3,
+  "next": null,
+  "previous": null
+}

@@ -1,0 +1,11 @@
+Olá, {{ nome }}!
+
+{% for item in itens %}
+{{ item.titulo }}
+{{ item.detalhe }}
+{{ item.texto_link }}: {{ item.link }}
+
+{% endfor %}
+--
+O SUAPE não é um sistema oficial do IFRN. Você recebe este e-mail porque se cadastrou nele.
+Mudar preferências ou pausar os avisos: {{ link_preferencias }}

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi import FastAPI
@@ -11,9 +11,11 @@ from suape.application.use_cases.concluir_login import ConcluirLogin
 from suape.application.use_cases.iniciar_login import IniciarLogin
 from suape.application.use_cases.obter_cadastro import ObterCadastro
 from suape.application.use_cases.verificar_saude import VerificarSaude
+from suape.application.use_cases.verificar_worker import VerificarWorker
 from suape.infrastructure.config import Config, obter_config
 from suape.infrastructure.database.aluno_repository_adapter import AlunoRepositoryAdapter
 from suape.infrastructure.database.banco_adapter import BancoAdapter
+from suape.infrastructure.database.ciclo_repository_adapter import CicloRepositoryAdapter
 from suape.infrastructure.database.sessao import criar_engine, criar_fabrica_sessao
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
 from suape.infrastructure.suap.suap_auth_adapter import SuapAuthAdapter
@@ -37,6 +39,11 @@ def criar_app(
 
         app.state.config = config
         app.state.verificar_saude = VerificarSaude(BancoAdapter(fabrica_sessao))
+        app.state.verificar_worker = VerificarWorker(
+            CicloRepositoryAdapter(fabrica_sessao),
+            limite=timedelta(minutes=config.ciclo_minutos + 5),
+            agora=lambda: datetime.now(UTC),
+        )
         app.state.obter_cadastro = ObterCadastro(alunos)
         app.state.atualizar_cadastro = AtualizarCadastro(alunos)
         app.state.iniciar_login = app.state.concluir_login = None

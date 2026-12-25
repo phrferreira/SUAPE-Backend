@@ -7,12 +7,17 @@ from suape.application.use_cases.concluir_login import ConcluirLogin
 from suape.application.use_cases.iniciar_login import IniciarLogin
 from suape.application.use_cases.obter_cadastro import ObterCadastro
 from suape.application.use_cases.verificar_saude import VerificarSaude
+from suape.application.use_cases.verificar_worker import VerificarWorker
 from suape.infrastructure.config import Config
 from suape.presentation.api.cookies import CookieCifrado
 
 
 def obter_verificar_saude(request: Request) -> VerificarSaude:
     return request.app.state.verificar_saude
+
+
+def obter_verificar_worker(request: Request) -> VerificarWorker:
+    return request.app.state.verificar_worker
 
 
 def obter_config_app(request: Request) -> Config:
@@ -48,6 +53,7 @@ def obter_cookie_sessao(request: Request) -> CookieCifrado:
 
 
 VerificarSaudeDep = Annotated[VerificarSaude, Depends(obter_verificar_saude)]
+VerificarWorkerDep = Annotated[VerificarWorker, Depends(obter_verificar_worker)]
 ConfigDep = Annotated[Config, Depends(obter_config_app)]
 IniciarLoginDep = Annotated[IniciarLogin, Depends(obter_iniciar_login)]
 ConcluirLoginDep = Annotated[ConcluirLogin, Depends(obter_concluir_login)]

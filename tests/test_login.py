@@ -29,6 +29,8 @@ class SuapFalso:
     def __init__(self) -> None:
         self.dados = {**MEUS_DADOS, "id": next(novos_ids)}
         self.status_token = 200
+        self.email_escolar = ""
+        self.status_escolar = 200
         self.fora_do_ar = False
         self.desafio = ""
         self.logins = 0
@@ -54,8 +56,11 @@ class SuapFalso:
                     "expires_in": 36000,
                 },
             )
-        assert pedido.url.path == "/api/rh/meus-dados/"
         assert pedido.headers["Authorization"] == f"Bearer acesso-{self.logins}"
+        if pedido.url.path == "/api/ensino/meus-dados-aluno/":
+            corpo = {"email_escolar": self.email_escolar, "cpf": MEUS_DADOS["cpf"]}
+            return httpx.Response(self.status_escolar, json=corpo)
+        assert pedido.url.path == "/api/rh/meus-dados/"
         return httpx.Response(200, json=self.dados)
 
 
@@ -205,6 +210,20 @@ def test_aluno_sem_email_no_suap_pode_informar_um(cliente, suap):
     assert cliente.get("/me").json()["email_aviso"] is None
     resposta = cliente.patch("/me", json={"email_aviso": "digitado@example.com"})
     assert resposta.json()["email_aviso"] == "digitado@example.com"
+
+
+def test_usa_o_email_escolar_e_volta_ao_academico_sem_ele(config):
+    for escolar, status, esperado in (
+        ("aluna@escolar.example.com", 200, "aluna@escolar.example.com"),
+        ("", 200, "aluna@example.com"),
+        ("aluna@escolar.example.com", 403, "aluna@example.com"),
+        ("aluna@escolar.example.com", 502, "aluna@example.com"),
+    ):
+        suap = SuapFalso()
+        suap.email_escolar, suap.status_escolar = escolar, status
+        with abrir(config, suap) as cliente:
+            entrar(cliente, suap)
+            assert cliente.get("/me").json()["email_aviso"] == esperado
 
 
 def test_state_errado_ou_ausente_nao_entra(cliente, suap):

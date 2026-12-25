@@ -1,0 +1,73 @@
+{
+  "results": [
+    {
+      "codigo_diario": "1001",
+      "disciplina": "TEC.0001 - Matemática",
+      "segundo_semestre": false,
+      "carga_horaria": 80,
+      "carga_horaria_cumprida": 40,
+      "numero_faltas": 2,
+      "percentual_carga_horaria_frequentada": 95.0,
+      "situacao": "Matriculado",
+      "quantidade_avaliacoes": 4,
+      "nota_etapa_1": {
+        "nota": 70,
+        "faltas": 2
+      },
+      "nota_etapa_2": {
+        "nota": null,
+        "faltas": 0
+      },
+      "nota_etapa_3": {
+        "nota": null,
+        "faltas": 0
+      },
+      "nota_etapa_4": {
+        "nota": null,
+        "faltas": 0
+      },
+      "media_disciplina": null,
+      "nota_avaliacao_final": {
+        "nota": null,
+        "faltas": 0
+      },
+      "media_final_disciplina": null
+    },
+    {
+      "codigo_diario": "1002",
+      "disciplina": "História",
+      "segundo_semestre": false,
+      "carga_horaria": 80,
+      "carga_horaria_cumprida": 40,
+      "numero_faltas": 0,
+      "percentual_carga_horaria_frequentada": 100.0,
+      "situacao": "Matriculado",
+      "quantidade_avaliacoes": 4,
+      "nota_etapa_1": {
+        "nota": null,
+        "faltas": 0
+      },
+      "nota_etapa_2": {
+        "nota": null,
+        "faltas": 0
+      },
+      "nota_etapa_3": {
+        "nota": null,
+        "faltas": 0
+      },
+      "nota_etapa_4": {
+        "nota": null,
+        "faltas": 0
+      },
+      "media_disciplina": null,
+      "nota_avaliacao_final": {
+        "nota": null,
+        "faltas": 0
+      },
+      "media_final_disciplina": null
+    }
+  ],
+  "count": 2,
+  "next": null,
+  "previous": null
+}

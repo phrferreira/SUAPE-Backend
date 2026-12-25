@@ -5,6 +5,7 @@ from datetime import time
 
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
 from suape.domain.aluno import Aluno, StatusAluno
+from suape.domain.evento import Evento
 from suape.domain.tipo_aviso import TipoAviso
 
 
@@ -36,3 +37,17 @@ class AlunoRepositoryPort(ABC):
         preferencias: Mapping[TipoAviso, bool] | None = None,
     ) -> None:
         """Grava só o que foi informado."""
+
+    @abstractmethod
+    async def listar_ativos(self) -> list[int]: ...
+
+    @abstractmethod
+    async def obter_tokens(self, aluno_id: int) -> TokensSuap | None: ...
+
+    @abstractmethod
+    async def trocar_tokens(self, aluno_id: int, antigos: TokensSuap, novos: TokensSuap) -> None:
+        """Grava a renovação, a não ser que um login já tenha trocado os `antigos`."""
+
+    @abstractmethod
+    async def pedir_novo_login(self, aluno_id: int, recusados: TokensSuap, evento: Evento) -> None:
+        """Marca `precisa_login` e guarda o evento, se os tokens ainda são os `recusados`."""

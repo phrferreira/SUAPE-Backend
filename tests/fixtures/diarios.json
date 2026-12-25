@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "id": 501,
+      "disciplina": {
+        "id": 1,
+        "descricao": "Matemática",
+        "sigla": "MAT"
+      }
+    }
+  ],
+  "count": 1,
+  "next": null,
+  "previous": null
+}

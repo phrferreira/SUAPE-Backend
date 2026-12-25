@@ -2,7 +2,14 @@
 
 
 class LoginRecusado(Exception):
-    """O SUAP não aceitou o código ou o token."""
+    """O SUAP não aceitou o código ou o token.
+
+    `motivo` é o código de erro do OAuth, como `invalid_grant`.
+    """
+
+    def __init__(self, mensagem: str = "", motivo: str | None = None) -> None:
+        super().__init__(mensagem)
+        self.motivo = motivo
 
 
 class SuapIndisponivel(Exception):
@@ -15,3 +22,23 @@ class AlunoNaoEncontrado(Exception):
 
 class PrecisaEntrarDeNovo(Exception):
     """O acesso ao SUAP venceu: só um novo login reativa os avisos."""
+
+
+class SuapLimitou(SuapIndisponivel):
+    """O SUAP pediu para diminuir as chamadas (HTTP 429)."""
+
+
+class TokenVencido(Exception):
+    """O SUAP não aceitou o access token (HTTP 401)."""
+
+
+class RotaNegada(Exception):
+    """O SUAP negou a rota ou ela não existe para este aluno (HTTP 403 ou 404)."""
+
+
+class RespostaInesperada(Exception):
+    """O SUAP mudou o formato da resposta: é preciso ajustar o normalizador."""
+
+
+class FalhaNoEnvio(Exception):
+    """O serviço de e-mail não aceitou a mensagem."""

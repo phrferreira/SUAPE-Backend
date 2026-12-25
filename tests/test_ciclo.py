@@ -1,0 +1,411 @@
+"""O ciclo inteiro, com banco de verdade e respostas falsas do SUAP e do Resend."""
+
+import json
+from collections import Counter
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from itertools import count
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+import resend
+from fastapi.testclient import TestClient
+from resend.exceptions import ResendError
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
+
+from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
+from suape.domain.evento import Evento
+from suape.domain.fonte import Fonte
+from suape.domain.snapshot import Snapshot
+from suape.domain.tipo_aviso import TipoAviso
+from suape.infrastructure.database.aluno_repository_adapter import AlunoRepositoryAdapter
+from suape.infrastructure.database.sessao import criar_engine, criar_fabrica_sessao
+from suape.infrastructure.database.snapshot_repository_adapter import SnapshotRepositoryAdapter
+from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
+from suape.infrastructure.suap.suap_consulta_adapter import SuapConsultaAdapter
+from suape.presentation.api.main import criar_app
+from suape.presentation.worker.__main__ import montar_ciclo
+
+novos_ids = count(9000)
+VAZIO = {"results": [], "count": 0, "next": None, "previous": None}
+
+
+def ler(nome: str) -> dict:
+    caminho = Path(__file__).parent / f"fixtures/{nome}.json"
+    return json.loads(caminho.read_text(encoding="utf-8"))
+
+
+class SuapFalso:
+    def __init__(self) -> None:
+        self.chamadas: Counter[str] = Counter()
+        self.status: dict[str, int] = {}
+        self.renovacoes = 0
+        self.erro_renovacao: tuple[int, str] | None = None
+        self.token_valido = "acesso-0"
+        self.rotas = {
+            "/api/ensino/meus-periodos-letivos/": ler("periodos"),
+            "/api/ensino/diarios/2027.1/": VAZIO,
+            "/api/ensino/diarios/2026.1/": ler("diarios"),
+        }
+        self.publicar("antes")
+
+    def publicar(self, momento: str) -> None:
+        self.rotas |= {
+            "/api/ensino/meu-boletim/2026/1/": ler(f"boletim_{momento}"),
+            "/api/ensino/diarios/501/trabalhos/": ler(f"trabalhos_{momento}"),
+            "/api/ensino/diarios/501/materiais/": ler(f"materiais_{momento}"),
+            "/api/ensino/mensagens/entrada/nao-lidas/": ler(f"mensagens_{momento}"),
+        }
+
+    def __call__(self, pedido: httpx.Request) -> httpx.Response:
+        caminho = pedido.url.path
+        self.chamadas[caminho] += 1
+        if caminho == "/o/token/":
+            form = {k: v[0] for k, v in parse_qs(pedido.content.decode()).items()}
+            assert form["grant_type"] == "refresh_token"
+            assert form["refresh_token"] == f"renovacao-{self.renovacoes}"
+            if self.erro_renovacao:
+                status, erro = self.erro_renovacao
+                return httpx.Response(status, json={"error": erro})
+            self.renovacoes += 1
+            self.token_valido = f"acesso-{self.renovacoes}"
+            novos = {
+                "access_token": self.token_valido,
+                "refresh_token": f"renovacao-{self.renovacoes}",
+                "expires_in": 36000,
+            }
+            return httpx.Response(200, json=novos)
+        assert pedido.method == "GET"
+        if pedido.headers["Authorization"] != f"Bearer {self.token_valido}":
+            return httpx.Response(401)
+        for trecho, status in self.status.items():
+            if trecho in caminho:
+                return httpx.Response(status)
+        return httpx.Response(200, json=self.rotas[caminho])
+
+
+class Cenario:
+    def __init__(self, config, suap) -> None:
+        self.suap = suap
+        self.agora = datetime.now(UTC)
+        self.url = config.database_url.get_secret_value()
+        self.ciclo = None
+        self.aluno_id = 0
+
+    async def rodar(self, depois_de: timedelta = timedelta(0)) -> None:
+        self.agora += depois_de
+        await self.ciclo.executar()
+
+    async def sql(self, comando: str, **parametros) -> list:
+        engine = create_async_engine(self.url, poolclass=NullPool)
+        async with engine.begin() as conexao:
+            resultado = await conexao.execute(text(comando), parametros)
+            return list(resultado.mappings()) if resultado.returns_rows else []
+
+
+MEIA_HORA = timedelta(minutes=30)
+
+
+@pytest.fixture
+def emails(monkeypatch) -> list:
+    enviados = []
+
+    async def enviar(mensagem, opcoes):
+        enviados.append({**mensagem, **opcoes})
+        return {"id": "falso"}
+
+    monkeypatch.setattr(resend.Emails, "send_async", enviar)
+    return enviados
+
+
+@asynccontextmanager
+async def preparar(config, validade=timedelta(days=30)):
+    config = config.model_copy(
+        update={
+            "suap_pausa_segundos": 0,
+            "resend_api_key": config.suap_client_secret,
+            "email_remetente": "SUAPE <avisos@example.com>",
+        }
+    )
+    cenario = Cenario(config, SuapFalso())
+    await cenario.sql("TRUNCATE alunos, ciclos CASCADE")
+    engine = criar_engine(cenario.url)
+    alunos = AlunoRepositoryAdapter(
+        criar_fabrica_sessao(engine), FernetCifraAdapter(config.chaves_cifra.get_secret_value())
+    )
+    cenario.aluno_id = await alunos.salvar_login(
+        DadosSuap(str(next(novos_ids)), "Aluna Teste", "aluna@example.com"),
+        TokensSuap("acesso-0", "renovacao-0", cenario.agora + validade),
+    )
+    cenario.alunos = alunos
+    transporte = httpx.MockTransport(cenario.suap)
+    async with montar_ciclo(config, transporte, lambda: cenario.agora) as ciclo:
+        cenario.ciclo = ciclo
+        yield cenario
+    await engine.dispose()
+
+
+@pytest.fixture
+async def cenario(config, emails):
+    async with preparar(config) as cenario:
+        yield cenario
+
+
+async def test_primeira_foto_em_silencio_e_depois_um_email_so(cenario, emails):
+    await cenario.rodar()
+    assert emails == []
+
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    (email,) = emails
+    assert email["to"] == ["aluna@example.com"]
+    assert email["subject"] == "7 novidades no SUAP"
+    for trecho in (
+        "Nota nova em Matemática",
+        "Etapa 2: 85.",
+        "Etapa 1: 75 (antes era 70).",
+        "Agora: Aprovado (antes era Matriculado).",
+        "Total de faltas: 4 (antes eram 2). Frequência: 90,5%.",
+        "Seminário. Prazo: 20/05/2026",
+        "https://suap.teste/edu/trabalho/2/",
+        "https://exemplo.teste/2.pdf",
+        "Aula remarcada. De: Professora Teste",
+        "não é um sistema oficial do IFRN",
+    ):
+        assert trecho in email["text"]
+        assert trecho in email["html"]
+
+    await cenario.rodar(MEIA_HORA)
+    assert len(emails) == 1
+    (linha,) = await cenario.sql("SELECT count(*) AS n FROM eventos WHERE enviado_em IS NOT NULL")
+    assert linha["n"] == 7
+
+
+async def test_cada_fonte_respeita_o_seu_intervalo(cenario):
+    await cenario.rodar()
+    chamadas = cenario.suap.chamadas
+    await cenario.rodar(timedelta(minutes=10))
+    assert chamadas["/api/ensino/meu-boletim/2026/1/"] == 1
+    # O ciclo seguinte pode começar um pouco antes de 30 minutos exatos
+    await cenario.rodar(timedelta(minutes=19, seconds=59))
+    assert chamadas["/api/ensino/meu-boletim/2026/1/"] == 2
+    assert chamadas["/api/ensino/diarios/501/trabalhos/"] == 2
+    assert chamadas["/api/ensino/diarios/2026.1/"] == 1
+    await cenario.rodar(timedelta(days=1))
+    assert chamadas["/api/ensino/diarios/2026.1/"] == 2
+
+
+async def test_falha_no_envio_repete_o_mesmo_lote(cenario, emails, monkeypatch):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    chaves = []
+
+    async def recusar(mensagem, opcoes):
+        chaves.append(opcoes["idempotency_key"])
+        raise ResendError(500, "application_error", "aluna@example.com", "")
+
+    enviar = resend.Emails.send_async
+    with monkeypatch.context() as m:
+        m.setattr(resend.Emails, "send_async", recusar)
+        await cenario.rodar(MEIA_HORA)
+    assert await cenario.sql("SELECT 1 FROM eventos WHERE enviado_em IS NULL")
+
+    # Um aviso que surge no meio vai em outro e-mail, para não mudar o conteúdo do primeiro
+    boletim = cenario.suap.rotas["/api/ensino/meu-boletim/2026/1/"]
+    boletim["results"][0]["nota_etapa_3"] = {"nota": 90, "faltas": 0}
+    assert resend.Emails.send_async is enviar
+    await cenario.rodar(MEIA_HORA)
+    assert len(emails) == 2
+    assert chaves[0] in {e["idempotency_key"] for e in emails}
+    assert not await cenario.sql("SELECT 1 FROM eventos WHERE enviado_em IS NULL")
+
+
+async def test_duas_execucoes_juntas_geram_um_aviso_so(config, cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+
+    engine = criar_engine(cenario.url)
+    snapshots = SnapshotRepositoryAdapter(criar_fabrica_sessao(engine))
+    lida = next(iter((await snapshots.obter(cenario.aluno_id)).values()))
+    depois = cenario.agora + MEIA_HORA
+    nova = Snapshot(lida.fonte, lida.chave, lida.dados, depois, depois)
+    assert await snapshots.salvar(cenario.aluno_id, lida, nova, [Evento("nota", "a")])
+    assert not await snapshots.salvar(cenario.aluno_id, lida, nova, [Evento("nota", "b")])
+    await engine.dispose()
+    assert [e["chave_unica"] for e in await cenario.sql("SELECT chave_unica FROM eventos")] == ["a"]
+
+
+async def test_renova_o_token_perto_de_vencer_e_guarda_o_novo(config, emails):
+    async with preparar(config, validade=timedelta(minutes=5)) as cenario:
+        await cenario.rodar()
+        await cenario.rodar(MEIA_HORA)
+        assert cenario.suap.renovacoes == 1
+        tokens = await cenario.alunos.obter_tokens(cenario.aluno_id)
+        assert (tokens.access_token, tokens.refresh_token) == ("acesso-1", "renovacao-1")
+
+
+async def test_401_renova_uma_vez_e_continua(cenario):
+    cenario.suap.token_valido = "outro"
+    await cenario.rodar()
+    assert cenario.suap.renovacoes == 1
+    assert cenario.suap.chamadas["/api/ensino/diarios/501/materiais/"] == 1
+
+
+async def test_renovacao_recusada_pede_novo_login_uma_vez_so(config, emails):
+    async with preparar(config, validade=timedelta(minutes=5)) as cenario:
+        cenario.suap.erro_renovacao = (400, "invalid_grant")
+        await cenario.rodar()
+        await cenario.rodar(MEIA_HORA)
+        (email,) = emails
+        assert email["subject"].startswith("Entre de novo")
+        assert "http://testserver/auth/login" in email["text"]
+        (aluno,) = await cenario.sql("SELECT status FROM alunos")
+        assert aluno["status"] == "precisa_login"
+        assert cenario.suap.chamadas["/o/token/"] == 1
+
+
+async def test_problema_no_app_oauth_nao_derruba_os_alunos(config, emails):
+    async with preparar(config, validade=timedelta(minutes=5)) as cenario:
+        cenario.suap.erro_renovacao = (401, "invalid_client")
+        await cenario.rodar()
+        (aluno,) = await cenario.sql("SELECT status FROM alunos")
+        assert aluno["status"] == "ativo"
+        assert emails == []
+
+
+async def test_login_novo_no_meio_do_ciclo_nao_e_desfeito(cenario):
+
+    velhos = TokensSuap("x", "y", cenario.agora - timedelta(days=1))
+    await cenario.alunos.pedir_novo_login(cenario.aluno_id, velhos, Evento("precisa_login", "k"))
+    await cenario.alunos.trocar_tokens(cenario.aluno_id, velhos, velhos)
+    (aluno,) = await cenario.sql("SELECT status FROM alunos")
+    assert aluno["status"] == "ativo"
+    assert (await cenario.alunos.obter_tokens(cenario.aluno_id)).access_token == "acesso-0"
+
+
+async def test_rota_negada_adia_so_aquela_fonte(cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    cenario.suap.status["materiais"] = 403
+    await cenario.rodar(MEIA_HORA)
+    assert "Material" not in emails[0]["text"]
+    assert "Trabalho novo" in emails[0]["text"]
+    await cenario.rodar(MEIA_HORA)
+    assert cenario.suap.chamadas["/api/ensino/diarios/501/materiais/"] == 2
+    # A foto antiga foi mantida: quando a rota volta, o aviso sai
+    cenario.suap.status.clear()
+    await cenario.rodar(timedelta(days=1))
+    assert "Slides 2" in emails[-1]["text"]
+
+
+async def test_suap_fora_do_ar_pausa_com_espera_crescente(cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    cenario.suap.status[""] = 502
+    total = cenario.suap.chamadas.total
+    antes = total()
+    await cenario.rodar(MEIA_HORA)
+    assert total() - antes == 3
+    await cenario.rodar(MEIA_HORA)
+    assert total() - antes == 6
+    await cenario.rodar(MEIA_HORA)  # a segunda pausa dura uma hora
+    assert total() - antes == 6
+    cenario.suap.status.clear()
+    await cenario.rodar(MEIA_HORA)
+    assert len(emails) == 1
+    assert len(await cenario.sql("SELECT 1 FROM ciclos")) == 5
+
+
+async def test_limite_de_chamadas_para_o_ciclo_na_hora(cenario):
+    cenario.suap.status[""] = 429
+    await cenario.rodar()
+    assert cenario.suap.chamadas.total() == 1
+
+
+async def test_formato_mudado_nao_apaga_a_foto(cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    certo = cenario.suap.rotas["/api/ensino/meu-boletim/2026/1/"]
+    cenario.suap.rotas["/api/ensino/meu-boletim/2026/1/"] = {**VAZIO, "results": [{"novo": 1}]}
+    await cenario.rodar(MEIA_HORA)
+    assert "Nota" not in emails[0]["text"]
+    cenario.suap.rotas["/api/ensino/meu-boletim/2026/1/"] = certo
+    await cenario.rodar(MEIA_HORA)
+    assert "Nota nova em Matemática" in emails[1]["text"]
+
+
+async def test_segue_as_paginas(cenario, emails):
+    await cenario.rodar()
+    rota = "/api/ensino/mensagens/entrada/nao-lidas/"
+    primeira, segunda = ler("mensagens_antes"), ler("mensagens_depois")
+    original = cenario.suap.__class__.__call__
+
+    def paginado(pedido):
+        if pedido.url.path == rota:
+            ultima = pedido.url.params["page"] == "2"
+            outro = "http://outro.teste/roubar"
+            return httpx.Response(200, json=segunda if ultima else {**primeira, "next": outro})
+        return original(cenario.suap, pedido)
+
+    async with httpx.AsyncClient(
+        base_url="https://suap.teste", transport=httpx.MockTransport(paginado)
+    ) as http:
+        dados = await SuapConsultaAdapter(http, pausa=0).consultar(
+            Fonte.MENSAGENS, "atual", "acesso-0"
+        )
+    assert set(dados) == {"1", "2"}
+
+
+async def test_preferencia_desligada_nao_consulta_e_religada_comeca_do_zero(cenario, emails):
+    await cenario.rodar()
+    await cenario.alunos.atualizar(cenario.aluno_id, preferencias={TipoAviso.MENSAGEM: False})
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    assert cenario.suap.chamadas["/api/ensino/mensagens/entrada/nao-lidas/"] == 1
+    await cenario.alunos.atualizar(cenario.aluno_id, preferencias={TipoAviso.MENSAGEM: True})
+    await cenario.rodar(MEIA_HORA)
+    assert len(emails) == 1
+    assert "Mensagem nova" not in emails[0]["text"]
+
+
+async def test_pausado_nao_e_consultado_nem_recebe(cenario, emails):
+    await cenario.rodar()
+    antes = cenario.suap.chamadas.total()
+    cenario.suap.publicar("depois")
+    await cenario.sql("UPDATE alunos SET status = 'pausado'")
+    await cenario.rodar(MEIA_HORA)
+    assert cenario.suap.chamadas.total() == antes
+    assert emails == []
+
+
+async def test_apagar_o_aluno_apaga_tudo_dele(cenario):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    await cenario.sql("DELETE FROM alunos")
+    assert not await cenario.sql(
+        "SELECT aluno_id FROM snapshots UNION SELECT aluno_id FROM eventos"
+    )
+
+
+async def test_eventos_antigos_sao_apagados(cenario):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    await cenario.sql("UPDATE eventos SET criado_em = now() - interval '91 days'")
+    await cenario.rodar(MEIA_HORA)
+    assert not await cenario.sql("SELECT 1 FROM eventos")
+
+
+async def test_saude_do_worker(config, cenario):
+    with TestClient(criar_app(config)) as cliente:
+        assert cliente.get("/health/worker").status_code == 503
+        await cenario.rodar()
+        assert cliente.get("/health/worker").json() == {"status": "ok"}
+        await cenario.sql("UPDATE ciclos SET terminado_em = now() - interval '36 minutes'")
+        assert cliente.get("/health/worker").status_code == 503
+        assert cliente.get("/health").status_code == 200
