@@ -38,6 +38,8 @@ Precisa de [uv](https://docs.astral.sh/uv/) e Docker.
 5. Suba a API: `uv run uvicorn suape.presentation.api.main:criar_app --factory --reload`
 6. Em outro terminal, suba o worker: `uv run python -m suape.presentation.worker`
 
+Para entrar com o SUAP, preencha `SUAP_CLIENT_ID` e `SUAP_CLIENT_SECRET` no `.env` e abra <http://localhost:8000/auth/login>. Depois do login a API volta para `FRONT_URL`; sem o site no ar, confira o cadastro em <http://localhost:8000/me>.
+
 A API responde em <http://localhost:8000/health> e a documentação fica em <http://localhost:8000/docs>.
 
 ## Verificar
@@ -48,4 +50,4 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Os testes precisam do banco do `docker compose` no ar.
+Os testes precisam do banco do `docker compose` no ar. Eles recriam um banco separado, com o final `_test`, e não tocam no seu.

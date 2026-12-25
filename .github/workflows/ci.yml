@@ -35,4 +35,5 @@ jobs:
         run: |
           export CHAVES_CIFRA=$(uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
           uv run alembic upgrade head
+          uv run alembic check
       - run: uv run pytest

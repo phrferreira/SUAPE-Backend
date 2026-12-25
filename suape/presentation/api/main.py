@@ -1,27 +1,75 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
+import httpx
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from suape.application.use_cases.atualizar_cadastro import AtualizarCadastro
+from suape.application.use_cases.concluir_login import ConcluirLogin
+from suape.application.use_cases.iniciar_login import IniciarLogin
+from suape.application.use_cases.obter_cadastro import ObterCadastro
 from suape.application.use_cases.verificar_saude import VerificarSaude
 from suape.infrastructure.config import Config, obter_config
+from suape.infrastructure.database.aluno_repository_adapter import AlunoRepositoryAdapter
 from suape.infrastructure.database.banco_adapter import BancoAdapter
 from suape.infrastructure.database.sessao import criar_engine, criar_fabrica_sessao
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
-from suape.presentation.api.routes import saude
+from suape.infrastructure.suap.suap_auth_adapter import SuapAuthAdapter
+from suape.presentation.api.cookies import CookieCifrado
+from suape.presentation.api.routes import cadastro, login, saude
 
 
-def criar_app(config: Config | None = None) -> FastAPI:
+def criar_app(
+    config: Config | None = None, transporte_suap: httpx.AsyncBaseTransport | None = None
+) -> FastAPI:
+    """`transporte_suap` troca a rede por respostas falsas nos testes."""
     config = config or obter_config()
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
-        app.state.cifra = FernetCifraAdapter(config.chaves_cifra.get_secret_value())
+        cifra = FernetCifraAdapter(config.chaves_cifra.get_secret_value())
         engine = criar_engine(config.database_url.get_secret_value())
-        app.state.verificar_saude = VerificarSaude(BancoAdapter(criar_fabrica_sessao(engine)))
+        fabrica_sessao = criar_fabrica_sessao(engine)
+        alunos = AlunoRepositoryAdapter(fabrica_sessao, cifra)
+        http = httpx.AsyncClient(base_url=config.suap_url, timeout=15, transport=transporte_suap)
+
+        app.state.config = config
+        app.state.verificar_saude = VerificarSaude(BancoAdapter(fabrica_sessao))
+        app.state.obter_cadastro = ObterCadastro(alunos)
+        app.state.atualizar_cadastro = AtualizarCadastro(alunos)
+        app.state.iniciar_login = app.state.concluir_login = None
+        if config.suap_client_id and config.suap_client_secret:
+            suap = SuapAuthAdapter(
+                http,
+                client_id=config.suap_client_id,
+                client_secret=config.suap_client_secret.get_secret_value(),
+                redirect_uri=config.suap_redirect_uri,
+            )
+            app.state.iniciar_login = IniciarLogin(suap)
+            app.state.concluir_login = ConcluirLogin(suap, alunos)
+
+        seguro = config.suap_redirect_uri.startswith("https://")
+        app.state.cookie_login = CookieCifrado(
+            cifra, "suape_login", validade=timedelta(minutes=10), caminho="/auth", seguro=seguro
+        )
+        app.state.cookie_sessao = CookieCifrado(
+            cifra, "suape_sessao", validade=timedelta(days=30), caminho="/", seguro=seguro
+        )
         yield
+        await http.aclose()
         await engine.dispose()
 
     app = FastAPI(title="SUAPE", lifespan=ciclo_de_vida)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[config.front_url.rstrip("/")],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type"],
+    )
     app.include_router(saude.router)
+    app.include_router(login.router)
+    app.include_router(cadastro.router)
     return app
