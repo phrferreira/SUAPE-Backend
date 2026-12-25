@@ -20,6 +20,20 @@ def identificador(item: Any, campo: str = "id") -> str:
     return str(valor)
 
 
+def booleano(item: Any, campo: str) -> bool:
+    valor = obrigatorio(item, campo)
+    if not isinstance(valor, bool):
+        raise RespostaInesperada(f"campo {campo} não é verdadeiro ou falso")
+    return valor
+
+
+def lista(item: Any, campo: str) -> list[Any]:
+    valor = obrigatorio(item, campo)
+    if not isinstance(valor, list):
+        raise RespostaInesperada(f"campo {campo} não é uma lista")
+    return valor
+
+
 def texto(valor: Any) -> str | None:
     return " ".join(str(valor).split()) or None if valor is not None else None
 

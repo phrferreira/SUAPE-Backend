@@ -28,6 +28,12 @@ def test_assunto_de_um_aviso_nao_mostra_a_nota():
     assert "Etapa 1: 35." in conteudo.texto
 
 
+def test_dia_da_semana_sem_formato_conhecido_nao_aparece():
+    dados = {"mudanca": "concedido", "refeicoes": {"cafe_da_manha": ["2", "3"], "ceia": []}}
+    conteudo = montar(Evento("auxilio_alimentacao", "k", dados))
+    assert "O auxílio foi concedido. Refeições: café da manhã, ceia." in conteudo.texto
+
+
 def test_texto_do_suap_nao_vira_html():
     conteudo = montar(material(None, "<script>alert(1)</script>"))
     assert "<script>" not in conteudo.html

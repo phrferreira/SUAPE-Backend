@@ -10,7 +10,17 @@ class Fonte(StrEnum):
     TRABALHOS = "trabalhos"
     MATERIAIS = "materiais"
     MENSAGENS = "mensagens"
+    RESTAURANTE = "restaurante"
+    JUSTIFICATIVAS = "justificativas"
+    AUXILIO = "auxilio"
 
     @property
     def intervalo(self) -> timedelta:
-        return timedelta(days=1) if self is Fonte.DIARIOS else timedelta(minutes=30)
+        return _INTERVALOS.get(self, timedelta(minutes=30))
+
+
+_INTERVALOS = {
+    Fonte.DIARIOS: timedelta(days=1),
+    Fonte.JUSTIFICATIVAS: timedelta(hours=3),
+    Fonte.AUXILIO: timedelta(hours=3),
+}

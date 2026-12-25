@@ -30,6 +30,8 @@ MARGEM_DO_TOKEN = timedelta(minutes=30)
 FOLGA = timedelta(minutes=1)
 ESPERA_ROTA_NEGADA = timedelta(days=1)
 QUEDAS_SEGUIDAS = 3
+# Uma consulta por aluno; as outras dependem do período e dos diários
+FONTES_AVULSAS = (Fonte.MENSAGENS, Fonte.RESTAURANTE, Fonte.JUSTIFICATIVAS, Fonte.AUXILIO)
 
 
 class SuapForaDoAr(Exception):
@@ -93,9 +95,10 @@ class ConsultarAluno:
             await self._snapshots.apagar(acesso.aluno_id, desligadas)
 
         unica: Mapping[str, dict[str, Any]] = {CHAVE_UNICA_DA_FONTE: {}}
-        if Fonte.MENSAGENS in fontes:
-            await self._consultar(acesso, Fonte.MENSAGENS, unica, fotos, ligados, ciclo)
-        if fontes == {Fonte.MENSAGENS} or not fontes:
+        for fonte in FONTES_AVULSAS:
+            if fonte in fontes:
+                await self._consultar(acesso, fonte, unica, fotos, ligados, ciclo)
+        if fontes.issubset(FONTES_AVULSAS):
             return
 
         await self._consultar(acesso, Fonte.DIARIOS, unica, fotos, ligados, ciclo)
