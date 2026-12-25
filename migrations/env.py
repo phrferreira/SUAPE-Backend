@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from suape.infrastructure.config import obter_config
+from suape.infrastructure.database import modelos  # noqa: F401  registra as tabelas em Base
 from suape.infrastructure.database.base import Base
 
 if context.config.config_file_name is not None:

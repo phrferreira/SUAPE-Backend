@@ -1,0 +1,7 @@
+{
+  "id": 1,
+  "nome_usual": "Aluna Teste",
+  "email": "aluna@example.com",
+  "cpf": "000.000.000-00",
+  "rg": "CAMPO-QUE-NAO-PODE-SER-GUARDADO"
+}

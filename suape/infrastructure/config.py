@@ -10,8 +10,12 @@ class Config(BaseSettings):
     database_url: SecretStr
     chaves_cifra: SecretStr
 
+    suap_url: str = "https://suap.ifrn.edu.br"
     suap_client_id: str | None = None
     suap_client_secret: SecretStr | None = None
+    suap_redirect_uri: str = "http://localhost:8000/auth/callback"
+
+    front_url: str = "http://localhost:5173"
 
     resend_api_key: SecretStr | None = None
     email_remetente: str | None = None
