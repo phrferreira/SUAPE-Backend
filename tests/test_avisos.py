@@ -10,7 +10,15 @@ from suape.domain.diarios import atualizar_diarios, periodos_do_boletim
 from suape.domain.fonte import Fonte
 from suape.domain.snapshot import Snapshot, juntar
 from suape.domain.tipo_aviso import TipoAviso
-from suape.infrastructure.suap.sources import boletim, materiais, mensagens, trabalhos
+from suape.infrastructure.suap.sources import (
+    auxilio,
+    boletim,
+    justificativas,
+    materiais,
+    mensagens,
+    restaurante,
+    trabalhos,
+)
 from suape.infrastructure.suap.sources.campos import nota
 
 AGORA = datetime(2026, 5, 4, 12, tzinfo=UTC)
@@ -19,12 +27,16 @@ MODULOS = {
     Fonte.TRABALHOS: trabalhos,
     Fonte.MATERIAIS: materiais,
     Fonte.MENSAGENS: mensagens,
+    Fonte.RESTAURANTE: restaurante,
+    Fonte.JUSTIFICATIVAS: justificativas,
+    Fonte.AUXILIO: auxilio,
 }
 
 
-def ler(nome: str) -> list:
+def ler(nome: str) -> list | dict:
     caminho = Path(__file__).parent / f"fixtures/{nome}.json"
-    return json.loads(caminho.read_text(encoding="utf-8"))["results"]
+    resposta = json.loads(caminho.read_text(encoding="utf-8"))
+    return resposta.get("results", resposta)
 
 
 def dados(fonte: Fonte, momento: str) -> dict:
@@ -54,6 +66,12 @@ def comparar(fonte, antigo, novo, ligados=tuple(TipoAviso), quando=AGORA):
         (Fonte.TRABALHOS, {"trabalho:2"}),
         (Fonte.MATERIAIS, {"material:2"}),
         (Fonte.MENSAGENS, {"mensagem:2"}),
+        (Fonte.RESTAURANTE, {"falta_restaurante:2026-05-06:almoco", "bloqueio_restaurante"}),
+        (Fonte.JUSTIFICATIVAS, {"justificativa:1:Deferida"}),
+        (
+            Fonte.AUXILIO,
+            {"auxilio_alimentacao:suspenso", "auxilio_alimentacao:refeicoes"},
+        ),
     ],
 )
 def test_compara_as_duas_fixtures(fonte, esperado):
@@ -128,6 +146,69 @@ def test_campo_que_mudou_de_nome_e_erro_e_nao_silencio(campo):
 
 def test_mensagem_guarda_so_o_necessario():
     assert "CONTEUDO" not in json.dumps(dados(Fonte.MENSAGENS, "depois"))
+
+
+def test_justificativa_nao_guarda_o_texto_do_aluno():
+    assert "PRIVADO" not in json.dumps(dados(Fonte.JUSTIFICATIVAS, "depois"))
+
+
+def test_primeira_resposta_depois_de_null_tambem_e_silenciosa():
+    for fonte in (Fonte.RESTAURANTE, Fonte.JUSTIFICATIVAS, Fonte.AUXILIO):
+        assert comparar(fonte, {}, dados(fonte, "depois")) == []
+
+
+def test_situacao_desconhecida_no_restaurante_nao_avisa_ate_ser_entendida():
+    resposta = ler("restaurante_depois")
+    resposta["dias"][2]["situacao"] = "novidade"
+    antes, depois = dados(Fonte.RESTAURANTE, "antes"), restaurante.normalizar(resposta)
+    eventos = comparar(Fonte.RESTAURANTE, antes, depois)
+    assert [e.tipo for e in eventos] == ["bloqueio_restaurante"]
+    # A foto não guardou o dia: com o valor corrigido, o aviso sai
+    juntos = juntar(Fonte.RESTAURANTE, antes, depois)
+    (evento,) = comparar(Fonte.RESTAURANTE, juntos, dados(Fonte.RESTAURANTE, "depois"))
+    assert evento.tipo == "falta_restaurante"
+
+
+def test_bloqueio_novo_depois_de_desbloquear_avisa_outra_vez():
+    livre, preso = dados(Fonte.RESTAURANTE, "antes"), dados(Fonte.RESTAURANTE, "depois")
+    ligados = {TipoAviso.BLOQUEIO_RESTAURANTE}
+    chaves = set()
+    for hora, (antes, depois) in enumerate([(livre, preso), (preso, livre), (livre, preso)]):
+        quando = AGORA + timedelta(hours=hora)
+        chaves |= {
+            e.chave_unica for e in comparar(Fonte.RESTAURANTE, antes, depois, ligados, quando)
+        }
+    assert len(chaves) == 2
+
+
+def test_virada_do_mes_nao_repete_faltas():
+    maio, junho = dados(Fonte.RESTAURANTE, "antes"), dados(Fonte.RESTAURANTE, "antes")
+    junho["faltas"] = {}
+    assert comparar(Fonte.RESTAURANTE, juntar(Fonte.RESTAURANTE, maio, junho), maio) == []
+
+
+@pytest.mark.parametrize("valor", [None, "sim", 1])
+def test_bloqueado_com_outro_tipo_e_erro(valor):
+    resposta = ler("restaurante_depois")
+    resposta["resumo"]["bloqueado"] = valor
+    with pytest.raises(RespostaInesperada, match="bloqueado"):
+        restaurante.normalizar(resposta)
+
+
+def test_auxilio_concedido_avisa_uma_vez_so():
+    sem = auxilio.normalizar({"possui_auxilio_alimentacao": False, "participacoes": []})
+    com = dados(Fonte.AUXILIO, "antes")
+    (evento,) = comparar(Fonte.AUXILIO, sem, com)
+    assert evento.payload["mudanca"] == "concedido"
+    # Some por um instante e volta: não é auxílio novo
+    assert comparar(Fonte.AUXILIO, com, sem) == []
+    assert comparar(Fonte.AUXILIO, juntar(Fonte.AUXILIO, com, sem), com) == []
+
+
+def test_auxilio_que_troca_de_programa_com_as_mesmas_refeicoes_nao_avisa():
+    antes, depois = dados(Fonte.AUXILIO, "antes"), dados(Fonte.AUXILIO, "antes")
+    depois["participacoes"] = {"8": False}
+    assert comparar(Fonte.AUXILIO, antes, depois) == []
 
 
 def test_periodo_anterior_continua_no_boletim_por_60_dias():

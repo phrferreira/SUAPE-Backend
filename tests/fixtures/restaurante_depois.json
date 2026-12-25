@@ -1,0 +1,60 @@
+{
+  "dias": [
+    {
+      "data": "2026-05-04",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "falta_registrada",
+      "conta_strike": true,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-05",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "presente",
+      "conta_strike": false,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-06",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "falta_registrada",
+      "conta_strike": true,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-07",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "ausente",
+      "conta_strike": false,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-08",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "proximo",
+      "conta_strike": false,
+      "observacao": null
+    }
+  ],
+  "resumo": {
+    "strikes_utilizados": 2,
+    "limite_strikes": 3,
+    "strikes_restantes": 1,
+    "periodo_apuracao": {
+      "tipo": "mensal",
+      "data_inicio": "2026-05-01",
+      "data_fim": "2026-05-31"
+    },
+    "bloqueado": true,
+    "bloqueio": {
+      "data_inicio": "2026-05-07",
+      "data_prevista_desbloqueio": "2026-05-14",
+      "motivo": "Limite de faltas"
+    }
+  }
+}

@@ -59,6 +59,9 @@ class SuapFalso:
             "/api/ensino/diarios/501/trabalhos/": ler(f"trabalhos_{momento}"),
             "/api/ensino/diarios/501/materiais/": ler(f"materiais_{momento}"),
             "/api/ensino/mensagens/entrada/nao-lidas/": ler(f"mensagens_{momento}"),
+            "/api/v2/restaurante/frequencia/": ler(f"restaurante_{momento}"),
+            "/api/ae/falta-alimentacao/": ler(f"justificativas_{momento}"),
+            "/api/ae/auxilio-alimentacao/": ler(f"auxilio_{momento}"),
         }
 
     def __call__(self, pedido: httpx.Request) -> httpx.Response:
@@ -163,7 +166,7 @@ async def test_primeira_foto_em_silencio_e_depois_um_email_so(cenario, emails):
     await cenario.rodar(MEIA_HORA)
     (email,) = emails
     assert email["to"] == ["aluna@example.com"]
-    assert email["subject"] == "7 novidades no SUAP"
+    assert email["subject"] == "9 novidades no SUAP"
     for trecho in (
         "Nota nova em Matemática",
         "Etapa 2: 85.",
@@ -182,7 +185,7 @@ async def test_primeira_foto_em_silencio_e_depois_um_email_so(cenario, emails):
     await cenario.rodar(MEIA_HORA)
     assert len(emails) == 1
     (linha,) = await cenario.sql("SELECT count(*) AS n FROM eventos WHERE enviado_em IS NOT NULL")
-    assert linha["n"] == 7
+    assert linha["n"] == 9
 
 
 async def test_cada_fonte_respeita_o_seu_intervalo(cenario):
@@ -197,6 +200,74 @@ async def test_cada_fonte_respeita_o_seu_intervalo(cenario):
     assert chamadas["/api/ensino/diarios/2026.1/"] == 1
     await cenario.rodar(timedelta(days=1))
     assert chamadas["/api/ensino/diarios/2026.1/"] == 2
+
+
+async def test_restaurante_a_cada_ciclo_e_assistencia_a_cada_3_horas(cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    for trecho in (
+        "Almoço de 06/05/2026. Faltas restantes antes do bloqueio: 1.",
+        "Motivo: Limite de faltas. Previsão de desbloqueio: 14/05/2026.",
+    ):
+        assert trecho in emails[0]["text"]
+    assert "Justificativa" not in emails[0]["text"]
+    assert cenario.suap.chamadas["/api/ae/auxilio-alimentacao/"] == 1
+
+    await cenario.rodar(timedelta(hours=2, minutes=30))
+    assert emails[1]["subject"] == "3 novidades no SUAP"
+    for trecho in (
+        "Almoço de 04/05/2026. Agora: Deferida (antes era Pendente).",
+        "O auxílio foi suspenso.",
+        "Refeições: almoço (segunda, terca), jantar (quarta).",
+    ):
+        assert trecho in emails[1]["text"]
+    await cenario.rodar(timedelta(hours=3))
+    assert len(emails) == 2
+
+
+async def test_so_restaurante_ligado_nao_consulta_os_diarios(cenario):
+    desligados = {t: t is TipoAviso.FALTA_RESTAURANTE for t in TipoAviso}
+    await cenario.alunos.atualizar(cenario.aluno_id, preferencias=desligados)
+    await cenario.rodar()
+    assert set(cenario.suap.chamadas) == {"/api/v2/restaurante/frequencia/"}
+
+
+@pytest.mark.parametrize("status", [400, 422])
+async def test_filtro_recusado_nao_pausa_as_outras_consultas(cenario, status):
+    cenario.suap.status["falta-alimentacao"] = status
+    for _ in range(4):
+        await cenario.rodar(MEIA_HORA)
+    assert cenario.suap.chamadas["/api/ensino/meu-boletim/2026/1/"] == 4
+
+
+async def test_resposta_null_no_restaurante_nao_e_erro(cenario, emails):
+    cenario.suap.rotas["/api/v2/restaurante/frequencia/"] = None
+    await cenario.rodar()
+    cenario.suap.publicar("antes")
+    await cenario.rodar(MEIA_HORA)
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    assert "Bloqueio no restaurante" in emails[0]["text"]
+
+
+async def test_justificativas_pedem_o_intervalo_com_as_duas_datas():
+    pedidos = []
+
+    def responder(pedido):
+        pedidos.append(pedido.url.params)
+        return httpx.Response(200, json=VAZIO)
+
+    async with httpx.AsyncClient(
+        base_url="https://suap.teste", transport=httpx.MockTransport(responder)
+    ) as http:
+        await SuapConsultaAdapter(http, pausa=0).consultar(Fonte.JUSTIFICATIVAS, "atual", "a")
+    hoje = datetime.now(UTC).date()
+    assert dict(pedidos[0]) == {
+        "data_inicio": (hoje - timedelta(days=90)).isoformat(),
+        "data_fim": (hoje + timedelta(days=30)).isoformat(),
+        "page": "1",
+    }
 
 
 async def test_falha_no_envio_repete_o_mesmo_lote(cenario, emails, monkeypatch):

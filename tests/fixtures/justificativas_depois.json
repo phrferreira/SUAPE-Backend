@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "id": 1,
+      "participacao_id": 7,
+      "data": "2026-05-04",
+      "tipo_refeicao": "almoco",
+      "justificativa": "TEXTO PRIVADO",
+      "registrado_em": "2026-05-04T13:00:00",
+      "status": "Deferida"
+    },
+    {
+      "id": 2,
+      "participacao_id": 7,
+      "data": "2026-05-04",
+      "tipo_refeicao": "almoco",
+      "justificativa": "TEXTO PRIVADO",
+      "registrado_em": "2026-05-04T13:00:00",
+      "status": "Pendente"
+    },
+    {
+      "id": 3,
+      "participacao_id": 7,
+      "data": "2026-05-04",
+      "tipo_refeicao": "almoco",
+      "justificativa": "TEXTO PRIVADO",
+      "registrado_em": "2026-05-04T13:00:00",
+      "status": "Pendente"
+    }
+  ],
+  "count": 3,
+  "next": null,
+  "previous": null
+}

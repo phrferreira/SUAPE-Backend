@@ -1,0 +1,40 @@
+{
+  "dias": [
+    {
+      "data": "2026-05-04",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "falta_registrada",
+      "conta_strike": true,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-05",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "presente",
+      "conta_strike": false,
+      "observacao": null
+    },
+    {
+      "data": "2026-05-06",
+      "tipo_refeicao": "almoco",
+      "presente": null,
+      "situacao": "apuracao_pendente",
+      "conta_strike": false,
+      "observacao": null
+    }
+  ],
+  "resumo": {
+    "strikes_utilizados": 1,
+    "limite_strikes": 3,
+    "strikes_restantes": 2,
+    "periodo_apuracao": {
+      "tipo": "mensal",
+      "data_inicio": "2026-05-01",
+      "data_fim": "2026-05-31"
+    },
+    "bloqueado": false,
+    "bloqueio": null
+  }
+}

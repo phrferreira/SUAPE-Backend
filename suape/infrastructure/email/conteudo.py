@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlsplit
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
+from suape.domain.alerts import auxilio_alimentacao
 from suape.domain.evento import PRECISA_LOGIN, Evento
 from suape.domain.tipo_aviso import TipoAviso
 
@@ -17,6 +18,19 @@ ETAPAS = {
     "etapa_4": "etapa 4",
     "avaliacao_final": "avaliação final",
     "media_final": "média final",
+}
+# As duas rotas do SUAP usam nomes diferentes para o café
+REFEICOES = {
+    "cafe": "café da manhã",
+    "cafe_da_manha": "café da manhã",
+    "almoco": "almoço",
+    "jantar": "jantar",
+}
+DIAS = ("seg", "ter", "qua", "qui", "sex")
+AUXILIO = {
+    auxilio_alimentacao.CONCEDIDO: "O auxílio foi concedido.",
+    auxilio_alimentacao.SUSPENSO: "O auxílio foi suspenso.",
+    auxilio_alimentacao.REFEICOES: "As refeições do auxílio mudaram.",
 }
 
 
@@ -98,6 +112,30 @@ class MontadorDeEmail:
                 if dados["remetente"]:
                     detalhe += f". De: {dados['remetente']}"
                 return Item("Mensagem nova no SUAP", detalhe, link)
+            case TipoAviso.FALTA_RESTAURANTE:
+                detalhe = f"{_refeicao(dados['refeicao']).capitalize()} de {_data(dados['data'])}."
+                if dados["strikes_restantes"] is not None:
+                    detalhe += f" Faltas restantes antes do bloqueio: {dados['strikes_restantes']}."
+                return Item("Falta no restaurante", detalhe, link)
+            case TipoAviso.BLOQUEIO_RESTAURANTE:
+                detalhe = "Seu acesso ao restaurante está bloqueado."
+                if dados["motivo"]:
+                    detalhe += f" Motivo: {dados['motivo'].rstrip('.')}."
+                if dados["desbloqueio"]:
+                    detalhe += f" Previsão de desbloqueio: {_data(dados['desbloqueio'])}."
+                return Item("Bloqueio no restaurante", detalhe, link)
+            case TipoAviso.JUSTIFICATIVA:
+                detalhe = (
+                    f"{_refeicao(dados['refeicao']).capitalize()} de {_data(dados['data'])}. "
+                    f"Agora: {dados['status']} (antes era {dados['antes']})."
+                )
+                return Item("Justificativa de falta atualizada", detalhe, link)
+            case TipoAviso.AUXILIO_ALIMENTACAO:
+                detalhe = AUXILIO[dados["mudanca"]]
+                if dados["refeicoes"]:
+                    refeicoes = [_refeicao(r) + _dias(d) for r, d in dados["refeicoes"].items()]
+                    detalhe += f" Refeições: {', '.join(sorted(refeicoes))}."
+                return Item("Mudança no auxílio alimentação", detalhe, link)
             case "precisa_login":
                 detalhe = (
                     "Seu acesso ao SUAP venceu e os avisos estão parados até você entrar de novo."
@@ -113,6 +151,19 @@ class MontadorDeEmail:
         except ValueError:
             seguro = False
         return completo if seguro else self._suap_url
+
+
+def _refeicao(valor: str) -> str:
+    return REFEICOES.get(valor, valor.replace("_", " "))
+
+
+def _dias(dias: list[str]) -> str:
+    # O formato não é documentado: um código como "2" confundiria mais do que ajudaria
+    if not dias or any(len(dia) < 3 or not dia[0].isalpha() for dia in dias):
+        return ""
+    ordem = {inicio: posicao for posicao, inicio in enumerate(DIAS)}
+    em_ordem = sorted(dias, key=lambda dia: ordem.get(dia[:3].lower(), len(DIAS)))
+    return f" ({', '.join(dia.replace('_', ' ') for dia in em_ordem)})"
 
 
 def _data(valor: str) -> str:

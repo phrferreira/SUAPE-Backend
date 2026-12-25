@@ -1,0 +1,19 @@
+{
+  "possui_auxilio_alimentacao": true,
+  "participacoes": [
+    {
+      "participacao_id": 7,
+      "programa_id": 3,
+      "suspensa": false,
+      "refeicoes": [
+        {
+          "tipo_refeicao": "almoco",
+          "dias_semana": [
+            "segunda",
+            "terca"
+          ]
+        }
+      ]
+    }
+  ]
+}

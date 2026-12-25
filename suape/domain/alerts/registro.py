@@ -2,7 +2,18 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
-from suape.domain.alerts import falta_disciplina, material, mensagem, nota, situacao, trabalho
+from suape.domain.alerts import (
+    auxilio_alimentacao,
+    bloqueio_restaurante,
+    falta_disciplina,
+    falta_restaurante,
+    justificativa,
+    material,
+    mensagem,
+    nota,
+    situacao,
+    trabalho,
+)
 from suape.domain.evento import Evento
 from suape.domain.fonte import Fonte
 from suape.domain.snapshot import Snapshot
@@ -31,6 +42,30 @@ AVISOS = (
     Aviso(TipoAviso.TRABALHO, Fonte.TRABALHOS, trabalho.comparar, trabalho.chave_unica),
     Aviso(TipoAviso.MATERIAL, Fonte.MATERIAIS, material.comparar, material.chave_unica),
     Aviso(TipoAviso.MENSAGEM, Fonte.MENSAGENS, mensagem.comparar, mensagem.chave_unica),
+    Aviso(
+        TipoAviso.FALTA_RESTAURANTE,
+        Fonte.RESTAURANTE,
+        falta_restaurante.comparar,
+        falta_restaurante.chave_unica,
+    ),
+    Aviso(
+        TipoAviso.BLOQUEIO_RESTAURANTE,
+        Fonte.RESTAURANTE,
+        bloqueio_restaurante.comparar,
+        bloqueio_restaurante.chave_unica,
+    ),
+    Aviso(
+        TipoAviso.JUSTIFICATIVA,
+        Fonte.JUSTIFICATIVAS,
+        justificativa.comparar,
+        justificativa.chave_unica,
+    ),
+    Aviso(
+        TipoAviso.AUXILIO_ALIMENTACAO,
+        Fonte.AUXILIO,
+        auxilio_alimentacao.comparar,
+        auxilio_alimentacao.chave_unica,
+    ),
 )
 FONTES_DE_AVISOS = frozenset(aviso.fonte for aviso in AVISOS)
 

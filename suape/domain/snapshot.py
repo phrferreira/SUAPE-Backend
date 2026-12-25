@@ -23,12 +23,27 @@ def juntar(fonte: Fonte, antigo: dict[str, Any], novo: dict[str, Any]) -> dict[s
     """O que guardar depois de comparar.
 
     Uma resposta incompleta do SUAP não pode apagar o que já se sabia: quando o item voltasse,
-    viraria aviso de novo. No boletim fica o último valor conhecido; nas listas, só o id.
+    viraria aviso de novo. Nas listas basta o id; no resto fica o último valor conhecido.
     """
     if fonte is Fonte.BOLETIM:
         juntos = {codigo: _juntar_disciplina(antigo.get(codigo), d) for codigo, d in novo.items()}
         return {**antigo, **juntos}
+    if fonte is Fonte.JUSTIFICATIVAS:
+        return {**antigo, **novo}
+    if fonte is Fonte.RESTAURANTE:
+        faltas = {**antigo.get("faltas", {}), **novo.get("faltas", {})}
+        return {**antigo, **novo, "faltas": faltas} if novo else antigo
+    if fonte is Fonte.AUXILIO:
+        return _juntar_auxilio(antigo, novo) if antigo and novo else novo or antigo
     return {**{id_: {} for id_ in antigo}, **novo}
+
+
+def _juntar_auxilio(antigo: dict[str, Any], novo: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **novo,
+        "participacoes": {**antigo["participacoes"], **novo["participacoes"]},
+        "refeicoes": novo["refeicoes"] or antigo["refeicoes"],
+    }
 
 
 def _juntar_disciplina(antiga: dict[str, Any] | None, nova: dict[str, Any]) -> dict[str, Any]:

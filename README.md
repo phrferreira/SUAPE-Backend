@@ -48,7 +48,7 @@ O worker consulta o SUAP a cada `CICLO_MINUTOS`. A primeira consulta só guarda 
 
 1. Fonte: em `infrastructure/suap/sources/`, `caminho(chave)` e `normalizar(itens)`; registre em `suap_consulta_adapter.py` e em `domain/fonte.py`, com o intervalo.
 2. Aviso: em `domain/alerts/`, `comparar(antigo, novo)` e `chave_unica(mudanca, foto)`; registre em `registro.py`.
-3. Consulta: se a fonte for nova, chame-a em `use_cases/consultar_aluno.py`.
+3. Consulta: se a fonte for nova, chame-a em `use_cases/consultar_aluno.py` (em `FONTES_AVULSAS`, se não depender do período nem dos diários).
 4. E-mail: o texto fica em `infrastructure/email/conteudo.py`.
 5. Testes: duas fixtures (antes e depois), sem dados reais, em `tests/test_avisos.py`.
 

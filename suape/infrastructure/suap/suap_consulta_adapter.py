@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -12,13 +13,28 @@ from suape.application.erros import (
 )
 from suape.application.ports.suap_consulta_port import SuapConsultaPort
 from suape.domain.fonte import Fonte
-from suape.infrastructure.suap.sources import boletim, diarios, materiais, mensagens, trabalhos
+from suape.infrastructure.suap.sources import (
+    auxilio,
+    boletim,
+    diarios,
+    justificativas,
+    materiais,
+    mensagens,
+    restaurante,
+    trabalhos,
+)
 
 FONTES = {
     Fonte.BOLETIM: boletim,
     Fonte.TRABALHOS: trabalhos,
     Fonte.MATERIAIS: materiais,
     Fonte.MENSAGENS: mensagens,
+    Fonte.JUSTIFICATIVAS: justificativas,
+}
+# Respondem um objeto só, sem páginas
+FONTES_DE_OBJETO = {
+    Fonte.RESTAURANTE: restaurante,
+    Fonte.AUXILIO: auxilio,
 }
 MAXIMO_DE_PAGINAS = 50
 PERIODOS_VERIFICADOS = 4
@@ -34,8 +50,19 @@ class SuapConsultaAdapter(SuapConsultaPort):
     async def consultar(self, fonte: Fonte, chave: str, access_token: str) -> dict[str, Any]:
         if fonte is Fonte.DIARIOS:
             return await self._diarios(access_token)
+        if fonte in FONTES_DE_OBJETO:
+            modulo = FONTES_DE_OBJETO[fonte]
+            resposta = await self._pedir(modulo.caminho(chave), {}, access_token)
+            # null: rota liberada, sem dados
+            return modulo.normalizar(resposta) if resposta is not None else {}
         modulo = FONTES[fonte]
-        return modulo.normalizar(await self._listar(modulo.caminho(chave), access_token))
+        filtros = (
+            justificativas.parametros(datetime.now(UTC).date())
+            if fonte is Fonte.JUSTIFICATIVAS
+            else {}
+        )
+        itens = await self._listar(modulo.caminho(chave), access_token, filtros)
+        return modulo.normalizar(itens)
 
     async def _diarios(self, access_token: str) -> dict[str, Any]:
         """O período mais recente que já tem diários: o SUAP lista antes os que nem começaram."""
@@ -48,11 +75,13 @@ class SuapConsultaAdapter(SuapConsultaPort):
                 return {"periodo": periodo, "diarios": encontrados}
         return {"periodo": None, "diarios": {}}
 
-    async def _listar(self, caminho: str, access_token: str) -> list[Any]:
+    async def _listar(
+        self, caminho: str, access_token: str, filtros: dict[str, str] | None = None
+    ) -> list[Any]:
         itens: list[Any] = []
         # Conta as páginas em vez de seguir `next`, para o token nunca ir a outro endereço
         for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
-            dados = await self._pedir(caminho, pagina, access_token)
+            dados = await self._pedir(caminho, {**(filtros or {}), "page": pagina}, access_token)
             if dados is None:  # null: rota liberada, sem dados
                 return itens
             if not isinstance(dados, dict) or not isinstance(dados.get("results"), list):
@@ -62,12 +91,12 @@ class SuapConsultaAdapter(SuapConsultaPort):
                 return itens
         raise RespostaInesperada("páginas demais")
 
-    async def _pedir(self, caminho: str, pagina: int, access_token: str) -> Any:
+    async def _pedir(self, caminho: str, parametros: dict[str, Any], access_token: str) -> Any:
         await asyncio.sleep(self._pausa)
         try:
             resposta = await self._http.get(
                 caminho,
-                params={"page": pagina},
+                params=parametros,
                 headers={"Authorization": f"Bearer {access_token}"},
             )
         except httpx.HTTPError as erro:
@@ -77,6 +106,9 @@ class SuapConsultaAdapter(SuapConsultaPort):
             raise TokenVencido
         if status in (403, 404):
             raise RotaNegada(f"HTTP {status}")
+        if status in (400, 422):
+            # Filtro recusado não é queda: insistir ou pausar os outros alunos não resolve
+            raise RespostaInesperada(f"HTTP {status}")
         if status == 429:
             raise SuapLimitou("HTTP 429")
         if status != 200:
