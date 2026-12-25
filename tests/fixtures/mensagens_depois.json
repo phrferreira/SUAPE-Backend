@@ -1,0 +1,49 @@
+{
+  "results": [
+    {
+      "id": 2,
+      "status": "nao-lidas",
+      "remetente": {
+        "id": 9,
+        "nome": "Professora Teste",
+        "email": "professora@example.com"
+      },
+      "destinatarios": [
+        {
+          "id": 1,
+          "nome": "Aluna Teste",
+          "email": "aluna@example.com"
+        }
+      ],
+      "assunto": "Aula remarcada",
+      "conteudo": "CONTEUDO-QUE-NAO-PODE-SER-GUARDADO",
+      "data_envio": "03/05/2026 10:00:00",
+      "registro_leitura": false,
+      "registro_exclusao": false
+    },
+    {
+      "id": 1,
+      "status": "nao-lidas",
+      "remetente": {
+        "id": 9,
+        "nome": "Professora Teste",
+        "email": "professora@example.com"
+      },
+      "destinatarios": [
+        {
+          "id": 1,
+          "nome": "Aluna Teste",
+          "email": "aluna@example.com"
+        }
+      ],
+      "assunto": "Boas-vindas",
+      "conteudo": "CONTEUDO-QUE-NAO-PODE-SER-GUARDADO",
+      "data_envio": "03/05/2026 10:00:00",
+      "registro_leitura": false,
+      "registro_exclusao": false
+    }
+  ],
+  "count": 2,
+  "next": null,
+  "previous": null
+}

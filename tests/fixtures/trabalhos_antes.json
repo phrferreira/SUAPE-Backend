@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "id": 1,
+      "titulo": "Lista 1",
+      "data_solicitacao": "2026-05-01",
+      "data_limite": "2026-05-20",
+      "etapa": "Etapa 1",
+      "expirado": false,
+      "descricao": "Texto",
+      "url": "/edu/trabalho/1/"
+    }
+  ],
+  "count": 1,
+  "next": null,
+  "previous": null
+}

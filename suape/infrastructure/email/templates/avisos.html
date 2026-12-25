@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,sans-serif;color:#1f2933">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;padding:24px;border-radius:8px">
+<p style="margin:0 0 16px">Olá, {{ nome }}!</p>
+{% for item in itens %}
+<div style="padding:16px 0;border-top:1px solid #e4e7eb">
+<p style="margin:0 0 4px;font-weight:bold">{{ item.titulo }}</p>
+<p style="margin:0 0 8px">{{ item.detalhe }}</p>
+<a href="{{ item.link }}" style="color:#1a56db">{{ item.texto_link }}</a>
+</div>
+{% endfor %}
+<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e4e7eb;font-size:13px;color:#52606d">
+O SUAPE não é um sistema oficial do IFRN. Você recebe este e-mail porque se cadastrou nele.<br>
+<a href="{{ link_preferencias }}" style="color:#52606d">Mudar preferências ou pausar os avisos</a>
+</p>
+</div>
+</body>
+</html>

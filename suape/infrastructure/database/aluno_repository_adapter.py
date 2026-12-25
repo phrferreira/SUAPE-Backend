@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from datetime import time
+from typing import Any
 
 from sqlalchemy import case, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -9,7 +10,9 @@ from suape.application.ports.aluno_repository_port import AlunoRepositoryPort, C
 from suape.application.ports.cifra_port import CifraPort
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
 from suape.domain.aluno import Aluno, StatusAluno
+from suape.domain.evento import Evento
 from suape.domain.tipo_aviso import TipoAviso
+from suape.infrastructure.database.evento_repository_adapter import inserir_eventos
 from suape.infrastructure.database.modelos import AlunoModelo, PreferenciaModelo, TokenModelo
 
 
@@ -39,11 +42,7 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                     },
                 ).returning(AlunoModelo.id)
             )
-            cifrados = {
-                "access_token_cifrado": self._cifra.cifrar(tokens.access_token),
-                "refresh_token_cifrado": self._cifra.cifrar(tokens.refresh_token),
-                "expira_em": tokens.expira_em,
-            }
+            cifrados = self._cifrar(tokens)
             await sessao.execute(
                 insert(TokenModelo)
                 .values(aluno_id=aluno_id, **cifrados)
@@ -112,3 +111,57 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                         set_={"ativo": novas.excluded.ativo},
                     )
                 )
+
+    async def listar_ativos(self) -> list[int]:
+        async with self._fabrica_sessao() as sessao:
+            ids = await sessao.scalars(
+                select(AlunoModelo.id)
+                .where(AlunoModelo.status == StatusAluno.ATIVO.value)
+                .order_by(AlunoModelo.id)
+            )
+            return list(ids)
+
+    async def obter_tokens(self, aluno_id: int) -> TokensSuap | None:
+        async with self._fabrica_sessao() as sessao:
+            modelo = await sessao.get(TokenModelo, aluno_id)
+        if modelo is None:
+            return None
+        return TokensSuap(
+            access_token=self._cifra.decifrar(modelo.access_token_cifrado),
+            refresh_token=self._cifra.decifrar(modelo.refresh_token_cifrado),
+            expira_em=modelo.expira_em,
+        )
+
+    async def trocar_tokens(self, aluno_id: int, antigos: TokensSuap, novos: TokensSuap) -> None:
+        async with self._fabrica_sessao.begin() as sessao:
+            await sessao.execute(
+                update(TokenModelo)
+                .where(TokenModelo.aluno_id == aluno_id, TokenModelo.expira_em == antigos.expira_em)
+                .values(**self._cifrar(novos))
+            )
+
+    async def pedir_novo_login(self, aluno_id: int, recusados: TokensSuap, evento: Evento) -> None:
+        async with self._fabrica_sessao.begin() as sessao:
+            # Trava os tokens: um login feito agora mesmo não pode ser desfeito
+            ainda_valem = await sessao.scalar(
+                select(TokenModelo.aluno_id)
+                .where(
+                    TokenModelo.aluno_id == aluno_id, TokenModelo.expira_em == recusados.expira_em
+                )
+                .with_for_update()
+            )
+            if ainda_valem is None:
+                return
+            await sessao.execute(
+                update(AlunoModelo)
+                .where(AlunoModelo.id == aluno_id, AlunoModelo.status == StatusAluno.ATIVO.value)
+                .values(status=StatusAluno.PRECISA_LOGIN.value)
+            )
+            await inserir_eventos(sessao, aluno_id, [evento])
+
+    def _cifrar(self, tokens: TokensSuap) -> dict[str, Any]:
+        return {
+            "access_token_cifrado": self._cifra.cifrar(tokens.access_token),
+            "refresh_token_cifrado": self._cifra.cifrar(tokens.refresh_token),
+            "expira_em": tokens.expira_em,
+        }

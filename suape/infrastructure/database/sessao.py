@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import (
 
 
 def criar_engine(database_url: str) -> AsyncEngine:
-    return create_async_engine(database_url, pool_pre_ping=True)
+    # Sem hide_parameters, um erro de SQL levaria notas e mensagens para o log
+    return create_async_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 def criar_fabrica_sessao(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

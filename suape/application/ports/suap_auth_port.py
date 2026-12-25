@@ -25,4 +25,8 @@ class SuapAuthPort(ABC):
     async def trocar_codigo(self, codigo: str, verificador: str) -> TokensSuap: ...
 
     @abstractmethod
+    async def renovar(self, refresh_token: str) -> TokensSuap:
+        """Levanta LoginRecusado só quando o aluno precisa mesmo entrar de novo."""
+
+    @abstractmethod
     async def obter_dados(self, access_token: str) -> DadosSuap: ...
