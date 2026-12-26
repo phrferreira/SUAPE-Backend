@@ -4,6 +4,7 @@ from typing import Any
 
 from suape.domain.alerts import (
     auxilio_alimentacao,
+    avaliacao,
     bloqueio_restaurante,
     falta_disciplina,
     falta_restaurante,
@@ -12,6 +13,7 @@ from suape.domain.alerts import (
     mensagem,
     nota,
     situacao,
+    topico,
     trabalho,
 )
 from suape.domain.evento import Evento
@@ -41,7 +43,9 @@ AVISOS = (
     ),
     Aviso(TipoAviso.TRABALHO, Fonte.TRABALHOS, trabalho.comparar, trabalho.chave_unica),
     Aviso(TipoAviso.MATERIAL, Fonte.MATERIAIS, material.comparar, material.chave_unica),
+    Aviso(TipoAviso.TOPICO, Fonte.TOPICOS, topico.comparar, topico.chave_unica),
     Aviso(TipoAviso.MENSAGEM, Fonte.MENSAGENS, mensagem.comparar, mensagem.chave_unica),
+    Aviso(TipoAviso.AVALIACAO, Fonte.AVALIACOES, avaliacao.comparar, avaliacao.chave_unica),
     Aviso(
         TipoAviso.FALTA_RESTAURANTE,
         Fonte.RESTAURANTE,

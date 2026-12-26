@@ -31,7 +31,13 @@ FOLGA = timedelta(minutes=1)
 ESPERA_ROTA_NEGADA = timedelta(days=1)
 QUEDAS_SEGUIDAS = 3
 # Uma consulta por aluno; as outras dependem do período e dos diários
-FONTES_AVULSAS = (Fonte.MENSAGENS, Fonte.RESTAURANTE, Fonte.JUSTIFICATIVAS, Fonte.AUXILIO)
+FONTES_AVULSAS = (
+    Fonte.MENSAGENS,
+    Fonte.AVALIACOES,
+    Fonte.RESTAURANTE,
+    Fonte.JUSTIFICATIVAS,
+    Fonte.AUXILIO,
+)
 
 
 class SuapForaDoAr(Exception):
@@ -109,7 +115,7 @@ class ConsultarAluno:
             periodos = {p: {} for p in periodos_do_boletim(foto.dados, self._agora())}
             await self._consultar(acesso, Fonte.BOLETIM, periodos, fotos, ligados, ciclo)
         diarios = {id_: {"disciplina": nome} for id_, nome in foto.dados["diarios"].items()}
-        for fonte in (Fonte.TRABALHOS, Fonte.MATERIAIS):
+        for fonte in (Fonte.TRABALHOS, Fonte.MATERIAIS, Fonte.TOPICOS):
             if fonte in fontes:
                 await self._consultar(acesso, fonte, diarios, fotos, ligados, ciclo)
 

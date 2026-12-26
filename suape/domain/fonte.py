@@ -9,7 +9,9 @@ class Fonte(StrEnum):
     BOLETIM = "boletim"
     TRABALHOS = "trabalhos"
     MATERIAIS = "materiais"
+    TOPICOS = "topicos"
     MENSAGENS = "mensagens"
+    AVALIACOES = "avaliacoes"
     RESTAURANTE = "restaurante"
     JUSTIFICATIVAS = "justificativas"
     AUXILIO = "auxilio"
@@ -21,6 +23,8 @@ class Fonte(StrEnum):
 
 _INTERVALOS = {
     Fonte.DIARIOS: timedelta(days=1),
+    Fonte.TOPICOS: timedelta(hours=3),
+    Fonte.AVALIACOES: timedelta(hours=3),
     Fonte.JUSTIFICATIVAS: timedelta(hours=3),
     Fonte.AUXILIO: timedelta(hours=3),
 }

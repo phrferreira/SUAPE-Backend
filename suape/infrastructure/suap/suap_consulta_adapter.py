@@ -15,12 +15,14 @@ from suape.application.ports.suap_consulta_port import SuapConsultaPort
 from suape.domain.fonte import Fonte
 from suape.infrastructure.suap.sources import (
     auxilio,
+    avaliacoes,
     boletim,
     diarios,
     justificativas,
     materiais,
     mensagens,
     restaurante,
+    topicos,
     trabalhos,
 )
 
@@ -28,7 +30,9 @@ FONTES = {
     Fonte.BOLETIM: boletim,
     Fonte.TRABALHOS: trabalhos,
     Fonte.MATERIAIS: materiais,
+    Fonte.TOPICOS: topicos,
     Fonte.MENSAGENS: mensagens,
+    Fonte.AVALIACOES: avaliacoes,
     Fonte.JUSTIFICATIVAS: justificativas,
 }
 # Respondem um objeto só, sem páginas

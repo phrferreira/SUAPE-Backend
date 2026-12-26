@@ -1,0 +1,35 @@
+{
+  "results": [
+    {
+      "id": 1,
+      "titulo": "Dúvida na lista",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Aluna Teste",
+      "proprio": true,
+      "respostas": [
+        {
+          "id": 11,
+          "comentario": "PRIVADO",
+          "data": "2026-05-05",
+          "usuario": "Professora Teste",
+          "proprio": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "titulo": "Boas-vindas",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Professora Teste",
+      "proprio": false,
+      "respostas": []
+    }
+  ],
+  "count": 2,
+  "next": null,
+  "previous": null
+}

@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlsplit
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
-from suape.domain.alerts import auxilio_alimentacao
+from suape.domain.alerts import auxilio_alimentacao, topico
 from suape.domain.evento import PRECISA_LOGIN, Evento
 from suape.domain.tipo_aviso import TipoAviso
 
@@ -112,6 +112,20 @@ class MontadorDeEmail:
                 if dados["remetente"]:
                     detalhe += f". De: {dados['remetente']}"
                 return Item("Mensagem nova no SUAP", detalhe, link)
+            case TipoAviso.TOPICO:
+                resposta = dados["mudanca"] == topico.RESPOSTA
+                acao = "Resposta no seu tópico" if resposta else "Tópico novo"
+                detalhe = dados["titulo"] or "Sem título"
+                if dados["usuario"]:
+                    detalhe += f". De: {dados['usuario']}"
+                return Item(f"{acao} em {disciplina}", detalhe, link)
+            case TipoAviso.AVALIACAO:
+                detalhe = f"{dados['nome'] or 'Sem descrição'}. Data: {_data(dados['data'])}."
+                if dados["diario"]:
+                    detalhe += f" Diário: {dados['diario'].rstrip('.')}."
+                if dados["peso"] is not None:
+                    detalhe += f" Peso: {dados['peso']}."
+                return Item("Avaliação marcada", detalhe, link)
             case TipoAviso.FALTA_RESTAURANTE:
                 detalhe = f"{_refeicao(dados['refeicao']).capitalize()} de {_data(dados['data'])}."
                 if dados["strikes_restantes"] is not None:

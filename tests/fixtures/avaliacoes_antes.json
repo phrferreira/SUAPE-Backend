@@ -1,0 +1,18 @@
+{
+  "results": [
+    {
+      "id": 1,
+      "tipo": "Prova",
+      "sigla": "P1",
+      "descricao": "Prova 1",
+      "data": "2026-05-20",
+      "nota_maxima": 100,
+      "peso": 1,
+      "diario": "Matemática",
+      "etapa": "Etapa 1"
+    }
+  ],
+  "count": 1,
+  "next": null,
+  "previous": null
+}
