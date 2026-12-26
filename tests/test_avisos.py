@@ -12,11 +12,13 @@ from suape.domain.snapshot import Snapshot, juntar
 from suape.domain.tipo_aviso import TipoAviso
 from suape.infrastructure.suap.sources import (
     auxilio,
+    avaliacoes,
     boletim,
     justificativas,
     materiais,
     mensagens,
     restaurante,
+    topicos,
     trabalhos,
 )
 from suape.infrastructure.suap.sources.campos import nota
@@ -26,7 +28,9 @@ MODULOS = {
     Fonte.BOLETIM: boletim,
     Fonte.TRABALHOS: trabalhos,
     Fonte.MATERIAIS: materiais,
+    Fonte.TOPICOS: topicos,
     Fonte.MENSAGENS: mensagens,
+    Fonte.AVALIACOES: avaliacoes,
     Fonte.RESTAURANTE: restaurante,
     Fonte.JUSTIFICATIVAS: justificativas,
     Fonte.AUXILIO: auxilio,
@@ -65,7 +69,9 @@ def comparar(fonte, antigo, novo, ligados=tuple(TipoAviso), quando=AGORA):
         ),
         (Fonte.TRABALHOS, {"trabalho:2"}),
         (Fonte.MATERIAIS, {"material:2"}),
+        (Fonte.TOPICOS, {"topico:topico:3", "topico:resposta:12"}),
         (Fonte.MENSAGENS, {"mensagem:2"}),
+        (Fonte.AVALIACOES, {"avaliacao:2"}),
         (Fonte.RESTAURANTE, {"falta_restaurante:2026-05-06:almoco", "bloqueio_restaurante"}),
         (Fonte.JUSTIFICATIVAS, {"justificativa:1:Deferida"}),
         (
@@ -146,6 +152,48 @@ def test_campo_que_mudou_de_nome_e_erro_e_nao_silencio(campo):
 
 def test_mensagem_guarda_so_o_necessario():
     assert "CONTEUDO" not in json.dumps(dados(Fonte.MENSAGENS, "depois"))
+
+
+def test_forum_nao_guarda_o_texto_das_pessoas():
+    assert "PRIVADO" not in json.dumps(dados(Fonte.TOPICOS, "depois"))
+
+
+def test_topico_do_aluno_que_ja_aparece_respondido_avisa_a_resposta():
+    depois = dados(Fonte.TOPICOS, "depois")
+    eventos = comparar(Fonte.TOPICOS, {}, {"1": depois["1"]})
+    # A resposta 13 é do próprio aluno
+    assert {e.chave_unica for e in eventos} == {"topico:resposta:11", "topico:resposta:12"}
+
+
+def test_resposta_que_some_e_volta_nao_avisa_de_novo():
+    completo, sem_resposta = dados(Fonte.TOPICOS, "depois"), dados(Fonte.TOPICOS, "depois")
+    sem_resposta["1"]["respostas"] = {}
+    juntos = juntar(Fonte.TOPICOS, completo, sem_resposta)
+    assert comparar(Fonte.TOPICOS, juntos, completo) == []
+
+
+def test_topico_e_resposta_com_o_mesmo_id_sao_avisos_diferentes():
+    outro = {"titulo": "A", "usuario": "X", "proprio": False, "respostas": {}}
+    meu = {**outro, "proprio": True, "respostas": {"7": {"usuario": "X", "proprio": False}}}
+    eventos = comparar(Fonte.TOPICOS, {}, {"7": outro, "8": meu})
+    assert len({e.chave_unica for e in eventos}) == 2
+
+
+def test_forum_sem_o_campo_proprio_usa_o_padrao_da_documentacao():
+    itens = ler("topicos_antes")
+    for item in itens:
+        del item["proprio"]
+    assert not any(topico["proprio"] for topico in topicos.normalizar(itens).values())
+
+
+def test_avaliacao_sem_data_so_avisa_quando_for_marcada():
+    itens = ler("avaliacoes_depois")
+    itens[1]["data"] = None
+    antes, sem_data = dados(Fonte.AVALIACOES, "antes"), avaliacoes.normalizar(itens)
+    assert comparar(Fonte.AVALIACOES, antes, sem_data) == []
+    juntos = juntar(Fonte.AVALIACOES, antes, sem_data)
+    (evento,) = comparar(Fonte.AVALIACOES, juntos, dados(Fonte.AVALIACOES, "depois"))
+    assert evento.chave_unica == "avaliacao:2"
 
 
 def test_justificativa_nao_guarda_o_texto_do_aluno():

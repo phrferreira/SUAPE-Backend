@@ -1,0 +1,77 @@
+{
+  "results": [
+    {
+      "id": 1,
+      "titulo": "Dúvida na lista",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Aluna Teste",
+      "proprio": true,
+      "respostas": [
+        {
+          "id": 11,
+          "comentario": "PRIVADO",
+          "data": "2026-05-05",
+          "usuario": "Professora Teste",
+          "proprio": false
+        },
+        {
+          "id": 12,
+          "comentario": "PRIVADO",
+          "data": "2026-05-05",
+          "usuario": "Colega Teste",
+          "proprio": false
+        },
+        {
+          "id": 13,
+          "comentario": "PRIVADO",
+          "data": "2026-05-05",
+          "usuario": "Aluna Teste",
+          "proprio": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "titulo": "Boas-vindas",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Professora Teste",
+      "proprio": false,
+      "respostas": [
+        {
+          "id": 14,
+          "comentario": "PRIVADO",
+          "data": "2026-05-05",
+          "usuario": "Colega Teste",
+          "proprio": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "titulo": "Aula de revisão",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Professora Teste",
+      "proprio": false,
+      "respostas": []
+    },
+    {
+      "id": 4,
+      "titulo": "Outra dúvida",
+      "descricao": "PRIVADO",
+      "data": "2026-05-04",
+      "etapa": "Etapa 1",
+      "usuario": "Aluna Teste",
+      "proprio": true,
+      "respostas": []
+    }
+  ],
+  "count": 4,
+  "next": null,
+  "previous": null
+}

@@ -58,6 +58,8 @@ class SuapFalso:
             "/api/ensino/meu-boletim/2026/1/": ler(f"boletim_{momento}"),
             "/api/ensino/diarios/501/trabalhos/": ler(f"trabalhos_{momento}"),
             "/api/ensino/diarios/501/materiais/": ler(f"materiais_{momento}"),
+            "/api/ensino/diarios/501/topicos/": ler(f"topicos_{momento}"),
+            "/api/ensino/minhas-proximas-avaliacoes/": ler(f"avaliacoes_{momento}"),
             "/api/ensino/mensagens/entrada/nao-lidas/": ler(f"mensagens_{momento}"),
             "/api/v2/restaurante/frequencia/": ler(f"restaurante_{momento}"),
             "/api/ae/falta-alimentacao/": ler(f"justificativas_{momento}"),
@@ -202,7 +204,7 @@ async def test_cada_fonte_respeita_o_seu_intervalo(cenario):
     assert chamadas["/api/ensino/diarios/2026.1/"] == 2
 
 
-async def test_restaurante_a_cada_ciclo_e_assistencia_a_cada_3_horas(cenario, emails):
+async def test_restaurante_a_cada_ciclo_e_o_resto_a_cada_3_horas(cenario, emails):
     await cenario.rodar()
     cenario.suap.publicar("depois")
     await cenario.rodar(MEIA_HORA)
@@ -211,14 +213,21 @@ async def test_restaurante_a_cada_ciclo_e_assistencia_a_cada_3_horas(cenario, em
         "Motivo: Limite de faltas. Previsão de desbloqueio: 14/05/2026.",
     ):
         assert trecho in emails[0]["text"]
-    assert "Justificativa" not in emails[0]["text"]
+    for titulo in ("Justificativa", "Tópico novo", "Avaliação marcada"):
+        assert titulo not in emails[0]["text"]
+    assert cenario.suap.chamadas["/api/ensino/diarios/501/topicos/"] == 1
     assert cenario.suap.chamadas["/api/ae/auxilio-alimentacao/"] == 1
 
     await cenario.rodar(timedelta(hours=2, minutes=30))
-    assert emails[1]["subject"] == "3 novidades no SUAP"
+    assert emails[1]["subject"] == "6 novidades no SUAP"
     for trecho in (
         "Almoço de 04/05/2026. Agora: Deferida (antes era Pendente).",
         "O auxílio foi suspenso.",
+        "Tópico novo em Matemática",
+        "Aula de revisão. De: Professora Teste",
+        "Resposta no seu tópico em Matemática",
+        "Dúvida na lista. De: Colega Teste",
+        "Seminário final. Data: 10/06/2026. Diário: Matemática. Peso: 2.",
         "Refeições: almoço (segunda, terca), jantar (quarta).",
     ):
         assert trecho in emails[1]["text"]

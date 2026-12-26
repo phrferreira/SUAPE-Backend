@@ -30,12 +30,20 @@ def juntar(fonte: Fonte, antigo: dict[str, Any], novo: dict[str, Any]) -> dict[s
         return {**antigo, **juntos}
     if fonte is Fonte.JUSTIFICATIVAS:
         return {**antigo, **novo}
+    if fonte is Fonte.TOPICOS:
+        return {**antigo, **{id_: _juntar_topico(antigo.get(id_), t) for id_, t in novo.items()}}
     if fonte is Fonte.RESTAURANTE:
         faltas = {**antigo.get("faltas", {}), **novo.get("faltas", {})}
         return {**antigo, **novo, "faltas": faltas} if novo else antigo
     if fonte is Fonte.AUXILIO:
         return _juntar_auxilio(antigo, novo) if antigo and novo else novo or antigo
     return {**{id_: {} for id_ in antigo}, **novo}
+
+
+def _juntar_topico(antigo: dict[str, Any] | None, novo: dict[str, Any]) -> dict[str, Any]:
+    if antigo is None:
+        return novo
+    return {**novo, "respostas": {**antigo["respostas"], **novo["respostas"]}}
 
 
 def _juntar_auxilio(antigo: dict[str, Any], novo: dict[str, Any]) -> dict[str, Any]:
