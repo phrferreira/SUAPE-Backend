@@ -19,6 +19,9 @@ class Snapshot:
     proxima_consulta: datetime
 
 
+Fotos = dict[tuple[Fonte, str], Snapshot]
+
+
 def juntar(fonte: Fonte, antigo: dict[str, Any], novo: dict[str, Any]) -> dict[str, Any]:
     """O que guardar depois de comparar.
 
@@ -35,6 +38,8 @@ def juntar(fonte: Fonte, antigo: dict[str, Any], novo: dict[str, Any]) -> dict[s
     if fonte is Fonte.RESTAURANTE:
         faltas = {**antigo.get("faltas", {}), **novo.get("faltas", {})}
         return {**antigo, **novo, "faltas": faltas} if novo else antigo
+    if fonte in (Fonte.FREQUENCIA, Fonte.CALENDARIO):
+        return novo or antigo
     if fonte is Fonte.AUXILIO:
         return _juntar_auxilio(antigo, novo) if antigo and novo else novo or antigo
     return {**{id_: {} for id_ in antigo}, **novo}

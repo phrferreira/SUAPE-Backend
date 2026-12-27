@@ -17,7 +17,9 @@ from suape.infrastructure.suap.sources import (
     auxilio,
     avaliacoes,
     boletim,
+    calendario,
     diarios,
+    frequencia,
     justificativas,
     materiais,
     mensagens,
@@ -39,6 +41,8 @@ FONTES = {
 FONTES_DE_OBJETO = {
     Fonte.RESTAURANTE: restaurante,
     Fonte.AUXILIO: auxilio,
+    Fonte.FREQUENCIA: frequencia,
+    Fonte.CALENDARIO: calendario,
 }
 MAXIMO_DE_PAGINAS = 50
 PERIODOS_VERIFICADOS = 4

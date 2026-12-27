@@ -1,8 +1,8 @@
 from collections.abc import Mapping
-from datetime import time
+from datetime import datetime, time
 from typing import Any
 
-from sqlalchemy import case, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -117,6 +117,23 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
             ids = await sessao.scalars(
                 select(AlunoModelo.id)
                 .where(AlunoModelo.status == StatusAluno.ATIVO.value)
+                .order_by(AlunoModelo.id)
+            )
+            return list(ids)
+
+    async def listar_para_resumo(self, agora: datetime) -> list[int]:
+        async with self._fabrica_sessao() as sessao:
+            ids = await sessao.scalars(
+                select(AlunoModelo.id)
+                .where(
+                    AlunoModelo.status == StatusAluno.ATIVO.value,
+                    AlunoModelo.email_aviso.is_not(None),
+                    AlunoModelo.hora_resumo <= agora.time(),
+                    or_(
+                        AlunoModelo.ultimo_resumo.is_(None),
+                        AlunoModelo.ultimo_resumo < agora.date(),
+                    ),
+                )
                 .order_by(AlunoModelo.id)
             )
             return list(ids)

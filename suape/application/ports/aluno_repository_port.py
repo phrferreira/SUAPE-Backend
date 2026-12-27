@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import time
+from datetime import datetime, time
 
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
 from suape.domain.aluno import Aluno, StatusAluno
@@ -40,6 +40,13 @@ class AlunoRepositoryPort(ABC):
 
     @abstractmethod
     async def listar_ativos(self) -> list[int]: ...
+
+    @abstractmethod
+    async def listar_para_resumo(self, agora: datetime) -> list[int]:
+        """Ativos com e-mail cuja hora do resumo já passou e que ainda não têm o de hoje.
+
+        `agora` vem no fuso do aluno.
+        """
 
     @abstractmethod
     async def obter_tokens(self, aluno_id: int) -> TokensSuap | None: ...

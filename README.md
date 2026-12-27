@@ -10,6 +10,7 @@ Clean architecture: cada camada só conhece as que estão acima dela nesta lista
 suape/
   domain/           regras em Python puro
     alerts/         compara snapshots e gera as mudanças
+    reminders/      lê os snapshots e gera os lembretes do resumo
   application/      o que o sistema faz
     use_cases/      um módulo por caso de uso
     ports/          contratos que a infraestrutura implementa
@@ -44,6 +45,8 @@ A API responde em <http://localhost:8000/health> e a documentação fica em <htt
 
 O worker consulta o SUAP a cada `CICLO_MINUTOS`. A primeira consulta só guarda a foto dos dados; os avisos começam na mudança seguinte. Sem `RESEND_API_KEY` e `EMAIL_REMETENTE`, os avisos ficam guardados no banco e saem quando os dois forem preenchidos. <http://localhost:8000/health/worker> mostra se o último ciclo terminou no prazo.
 
+O resumo diário sai na hora que o aluno escolheu (`hora_resumo`, 7h por padrão, no horário de Fortaleza) e só lê o que o worker já guardou. `LIMITES_FREQUENCIA` define abaixo de quais percentuais a frequência vira lembrete.
+
 ## Adicionar um aviso
 
 1. Fonte: em `infrastructure/suap/sources/`, `caminho(chave)` e `normalizar(itens)`; registre em `suap_consulta_adapter.py` e em `domain/fonte.py`, com o intervalo.
@@ -51,6 +54,8 @@ O worker consulta o SUAP a cada `CICLO_MINUTOS`. A primeira consulta só guarda 
 3. Consulta: se a fonte for nova, chame-a em `use_cases/consultar_aluno.py` (em `FONTES_AVULSAS`, se não depender do período nem dos diários).
 4. E-mail: o texto fica em `infrastructure/email/conteudo.py`.
 5. Testes: duas fixtures (antes e depois), sem dados reais, em `tests/test_avisos.py`.
+
+Para um lembrete do resumo, o passo 2 muda: em `domain/reminders/`, `lembrar(...)` devolve a chave e os dados; registre em `registro.py`, com as fontes. Os testes ficam em `tests/test_lembretes.py`.
 
 ## Verificar
 

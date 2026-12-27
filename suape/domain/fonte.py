@@ -15,6 +15,8 @@ class Fonte(StrEnum):
     RESTAURANTE = "restaurante"
     JUSTIFICATIVAS = "justificativas"
     AUXILIO = "auxilio"
+    FREQUENCIA = "frequencia"
+    CALENDARIO = "calendario"
 
     @property
     def intervalo(self) -> timedelta:
@@ -27,4 +29,6 @@ _INTERVALOS = {
     Fonte.AVALIACOES: timedelta(hours=3),
     Fonte.JUSTIFICATIVAS: timedelta(hours=3),
     Fonte.AUXILIO: timedelta(hours=3),
+    Fonte.FREQUENCIA: timedelta(hours=3),
+    Fonte.CALENDARIO: timedelta(days=1),
 }

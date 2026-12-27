@@ -5,12 +5,13 @@ from datetime import datetime
 from suape.application.erros import FalhaNoEnvio
 from suape.application.ports.evento_repository_port import EventoRepositoryPort
 from suape.application.ports.notificador_port import NotificadorPort
+from suape.domain.datas import FUSO
 
 log = logging.getLogger(__name__)
 
 
 class EnviarAvisos:
-    """Manda um e-mail por aluno com o que está pendente. O que falhar fica para depois."""
+    """Manda os avisos e os resumos pendentes. O que falhar fica para depois."""
 
     def __init__(
         self,
@@ -25,7 +26,8 @@ class EnviarAvisos:
     async def executar(self) -> None:
         if self._notificador is None:
             return
-        for lote in await self._eventos.preparar_lotes():
+        hoje = self._agora().astimezone(FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
+        for lote in await self._eventos.preparar_lotes(inicio_do_dia=hoje):
             try:
                 await self._notificador.enviar(lote)
             except FalhaNoEnvio as erro:

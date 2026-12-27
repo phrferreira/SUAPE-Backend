@@ -13,14 +13,15 @@ from suape.application.erros import (
 )
 from suape.application.ports.aluno_repository_port import AlunoRepositoryPort
 from suape.application.ports.ciclo_repository_port import ResumoCiclo
-from suape.application.ports.snapshot_repository_port import Fotos, SnapshotRepositoryPort
+from suape.application.ports.snapshot_repository_port import SnapshotRepositoryPort
 from suape.application.ports.suap_auth_port import SuapAuthPort, TokensSuap
 from suape.application.ports.suap_consulta_port import SuapConsultaPort
 from suape.domain.alerts.registro import FONTES_DE_AVISOS, fontes_dos_avisos, gerar_eventos
 from suape.domain.diarios import atualizar_diarios, periodos_do_boletim
 from suape.domain.evento import PRECISA_LOGIN, Evento
 from suape.domain.fonte import Fonte
-from suape.domain.snapshot import CHAVE_UNICA_DA_FONTE, Snapshot, juntar
+from suape.domain.reminders.registro import FONTES_DE_LEMBRETES, fontes_dos_lembretes
+from suape.domain.snapshot import CHAVE_UNICA_DA_FONTE, Fotos, Snapshot, juntar
 
 log = logging.getLogger(__name__)
 
@@ -93,10 +94,10 @@ class ConsultarAluno:
 
     async def _consultar_fontes(self, acesso: _Acesso, ligados: set, ciclo: ResumoCiclo) -> None:
         fotos = await self._snapshots.obter(acesso.aluno_id)
-        fontes = fontes_dos_avisos(ligados)
+        fontes = fontes_dos_avisos(ligados) | fontes_dos_lembretes(ligados)
 
         # Sem a foto velha, religar o aviso começa do zero em vez de avisar tudo o que passou
-        desligadas = FONTES_DE_AVISOS - fontes
+        desligadas = (FONTES_DE_AVISOS | FONTES_DE_LEMBRETES) - fontes
         if any(fonte in desligadas for fonte, _ in fotos):
             await self._snapshots.apagar(acesso.aluno_id, desligadas)
 
@@ -114,6 +115,11 @@ class ConsultarAluno:
         if Fonte.BOLETIM in fontes:
             periodos = {p: {} for p in periodos_do_boletim(foto.dados, self._agora())}
             await self._consultar(acesso, Fonte.BOLETIM, periodos, fotos, ligados, ciclo)
+        if foto.dados["periodo"]:
+            atual = {foto.dados["periodo"]: {}}
+            for fonte in (Fonte.FREQUENCIA, Fonte.CALENDARIO):
+                if fonte in fontes:
+                    await self._consultar(acesso, fonte, atual, fotos, ligados, ciclo)
         diarios = {id_: {"disciplina": nome} for id_, nome in foto.dados["diarios"].items()}
         for fonte in (Fonte.TRABALHOS, Fonte.MATERIAIS, Fonte.TOPICOS):
             if fonte in fontes:

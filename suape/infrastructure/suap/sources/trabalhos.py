@@ -12,6 +12,7 @@ def normalizar(itens: list[Any]) -> dict[str, Any]:
         identificador(item): {
             "titulo": texto(obrigatorio(item, "titulo")),
             "data_limite": texto(item.get("data_limite")),
+            "expirado": item.get("expirado") is True,
             "url": texto(item.get("url")),
         }
         for item in itens

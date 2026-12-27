@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Config(BaseSettings):
     ciclo_minutos: int = Field(default=30, ge=1)
     # Espera antes de cada chamada do worker, para não martelar o SUAP
     suap_pausa_segundos: float = Field(default=1, ge=0)
+    # Em %: o resumo avisa uma vez quando a frequência cai abaixo de cada um
+    limites_frequencia: tuple[Annotated[int, Field(ge=1, le=100)], ...] = (80, 75)
 
 
 @lru_cache
