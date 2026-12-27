@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
+from suape.domain import termo
 from suape.domain.datas import FUSO
 from suape.domain.evento import Evento
 from suape.domain.fonte import Fonte
@@ -149,6 +150,8 @@ async def preparar(config, validade=timedelta(days=30)):
     cenario.aluno_id = await alunos.salvar_login(
         DadosSuap(str(next(novos_ids)), "Aluna Teste", "aluna@example.com"),
         TokensSuap("acesso-0", "renovacao-0", cenario.agora + validade),
+        termo.VERSAO,
+        cenario.agora,
     )
     cenario.alunos = alunos
     transporte = httpx.MockTransport(cenario.suap)
@@ -192,6 +195,34 @@ async def test_primeira_foto_em_silencio_e_depois_um_email_so(cenario, emails):
     assert len(emails) == 1
     (linha,) = await cenario.sql("SELECT count(*) AS n FROM eventos WHERE enviado_em IS NOT NULL")
     assert linha["n"] == 9
+
+
+async def test_sem_aceite_do_termo_nada_e_consultado(cenario, emails):
+    await cenario.sql("UPDATE alunos SET termo_versao = NULL, termo_aceito_em = NULL")
+    await cenario.rodar()
+    assert not cenario.suap.chamadas
+    assert await cenario.alunos.listar_para_resumo(cenario.agora.replace(hour=23)) == []
+
+
+async def test_email_leva_o_link_de_descadastro(cenario, emails):
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    link = emails[0]["headers"]["List-Unsubscribe"].strip("<>")
+    assert link.startswith("http://testserver/descadastro?token=")
+    assert emails[0]["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert link in emails[0]["text"]
+    assert link in emails[0]["html"]
+
+
+async def test_conta_apagada_nao_deixa_dados_nem_recebe_avisos(cenario, emails):
+    await cenario.rodar()
+    await cenario.alunos.apagar(cenario.aluno_id)
+    for tabela in ("tokens", "preferencias", "snapshots", "eventos"):
+        assert await cenario.sql(f"SELECT 1 FROM {tabela}") == []
+    cenario.suap.publicar("depois")
+    await cenario.rodar(MEIA_HORA)
+    assert emails == []
 
 
 async def test_cada_fonte_respeita_o_seu_intervalo(cenario):

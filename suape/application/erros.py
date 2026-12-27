@@ -42,3 +42,19 @@ class RespostaInesperada(Exception):
 
 class FalhaNoEnvio(Exception):
     """O serviço de e-mail não aceitou a mensagem."""
+
+
+class EnvioNaoConfigurado(Exception):
+    """Faltam as credenciais do serviço de e-mail."""
+
+
+class TermoNaoAceito(Exception):
+    """O aluno ainda não aceitou a versão atual do termo."""
+
+
+class LinkInvalido(Exception):
+    """O link do e-mail foi alterado, venceu ou já foi usado."""
+
+
+class PedidoRecente(Exception):
+    """O aluno acabou de pedir uma troca de e-mail."""

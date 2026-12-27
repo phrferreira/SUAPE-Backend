@@ -12,6 +12,7 @@ class Lote:
     """Os eventos que vão juntos no mesmo e-mail."""
 
     id: str
+    aluno_id: int
     nome: str
     email: str
     eventos: Sequence[Evento]

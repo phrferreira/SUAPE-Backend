@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from suape.domain import termo
 from suape.domain.tipo_aviso import TipoAviso
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
 from suape.presentation.api.main import criar_app
@@ -82,8 +83,8 @@ def cliente(config, suap):
         yield cliente
 
 
-def ir_ao_suap(cliente, suap) -> str:
-    resposta = cliente.get("/auth/login")
+def ir_ao_suap(cliente, suap, versao: str | None = termo.VERSAO) -> str:
+    resposta = cliente.get("/auth/login", params={"termo": versao} if versao else {})
     assert resposta.status_code == 303
     url = urlparse(resposta.headers["location"])
     assert (url.netloc, url.path) == ("suap.teste", "/o/authorize/")
@@ -93,8 +94,8 @@ def ir_ao_suap(cliente, suap) -> str:
     return parametros["state"]
 
 
-def entrar(cliente, suap) -> httpx.Response:
-    estado = ir_ao_suap(cliente, suap)
+def entrar(cliente, suap, versao: str | None = termo.VERSAO) -> httpx.Response:
+    estado = ir_ao_suap(cliente, suap, versao)
     return cliente.get("/auth/callback", params={"code": "codigo-falso", "state": estado})
 
 
@@ -121,6 +122,8 @@ def test_primeiro_login_cria_o_cadastro(cliente, suap):
         "email_aviso": "aluna@example.com",
         "status": "ativo",
         "hora_resumo": "07:00:00",
+        "email_pendente": None,
+        "termo_pendente": False,
     }
     assert {p["tipo"] for p in preferencias} == set(TipoAviso)
     assert len(preferencias) == 16
@@ -145,7 +148,7 @@ async def test_banco_guarda_tokens_cifrados_e_nenhum_dado_a_mais(config, cliente
 
 async def test_segundo_login_mantem_as_escolhas_e_troca_os_tokens(config, cliente, suap):
     entrar(cliente, suap)
-    cliente.patch("/me", json={"email_aviso": "outro@example.com", "preferencias": {"nota": False}})
+    cliente.patch("/me", json={"hora_resumo": "06:30", "preferencias": {"nota": False}})
     antes = cliente.get("/me").json()
     suap.dados["nome_usual"] = "Nome Novo"
     entrar(cliente, suap)
@@ -193,7 +196,8 @@ def test_altera_so_o_que_foi_enviado(cliente, suap):
 @pytest.mark.parametrize(
     "corpo",
     [
-        {"email_aviso": "sem-arroba"},
+        # Trocar o e-mail exige confirmação: POST /me/email
+        {"email_aviso": "outro@example.com"},
         {"preferencias": {"inexistente": True}},
         {"nome": "x"},
         {"hora_resumo": "07:00Z"},
@@ -202,14 +206,6 @@ def test_altera_so_o_que_foi_enviado(cliente, suap):
 def test_recusa_alteracao_invalida(cliente, suap, corpo):
     entrar(cliente, suap)
     assert cliente.patch("/me", json=corpo).status_code == 422
-
-
-def test_aluno_sem_email_no_suap_pode_informar_um(cliente, suap):
-    suap.dados["email"] = ""
-    entrar(cliente, suap)
-    assert cliente.get("/me").json()["email_aviso"] is None
-    resposta = cliente.patch("/me", json={"email_aviso": "digitado@example.com"})
-    assert resposta.json()["email_aviso"] == "digitado@example.com"
 
 
 def test_usa_o_email_escolar_e_volta_ao_academico_sem_ele(config):

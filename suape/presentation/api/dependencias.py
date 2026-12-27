@@ -2,10 +2,13 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
+from suape.application.use_cases.apagar_conta import ApagarConta
 from suape.application.use_cases.atualizar_cadastro import AtualizarCadastro
 from suape.application.use_cases.concluir_login import ConcluirLogin
+from suape.application.use_cases.confirmar_email import ConfirmarEmail
 from suape.application.use_cases.iniciar_login import IniciarLogin
 from suape.application.use_cases.obter_cadastro import ObterCadastro
+from suape.application.use_cases.pedir_troca_de_email import PedirTrocaDeEmail
 from suape.application.use_cases.verificar_saude import VerificarSaude
 from suape.application.use_cases.verificar_worker import VerificarWorker
 from suape.infrastructure.config import Config
@@ -44,6 +47,18 @@ def obter_atualizar_cadastro(request: Request) -> AtualizarCadastro:
     return request.app.state.atualizar_cadastro
 
 
+def obter_pedir_troca_de_email(request: Request) -> PedirTrocaDeEmail:
+    return request.app.state.pedir_troca_de_email
+
+
+def obter_confirmar_email(request: Request) -> ConfirmarEmail:
+    return request.app.state.confirmar_email
+
+
+def obter_apagar_conta(request: Request) -> ApagarConta:
+    return request.app.state.apagar_conta
+
+
 def obter_cookie_login(request: Request) -> CookieCifrado:
     return request.app.state.cookie_login
 
@@ -59,6 +74,9 @@ IniciarLoginDep = Annotated[IniciarLogin, Depends(obter_iniciar_login)]
 ConcluirLoginDep = Annotated[ConcluirLogin, Depends(obter_concluir_login)]
 ObterCadastroDep = Annotated[ObterCadastro, Depends(obter_obter_cadastro)]
 AtualizarCadastroDep = Annotated[AtualizarCadastro, Depends(obter_atualizar_cadastro)]
+PedirTrocaDeEmailDep = Annotated[PedirTrocaDeEmail, Depends(obter_pedir_troca_de_email)]
+ConfirmarEmailDep = Annotated[ConfirmarEmail, Depends(obter_confirmar_email)]
+ApagarContaDep = Annotated[ApagarConta, Depends(obter_apagar_conta)]
 CookieLoginDep = Annotated[CookieCifrado, Depends(obter_cookie_login)]
 CookieSessaoDep = Annotated[CookieCifrado, Depends(obter_cookie_sessao)]
 

@@ -2,10 +2,11 @@ from collections.abc import Mapping
 from datetime import datetime, time
 from typing import Any
 
-from sqlalchemy import case, or_, select, update
+from sqlalchemy import case, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from suape.application.erros import AlunoNaoEncontrado, PedidoRecente
 from suape.application.ports.aluno_repository_port import AlunoRepositoryPort, Cadastro
 from suape.application.ports.cifra_port import CifraPort
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
@@ -21,16 +22,36 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
         self._fabrica_sessao = fabrica_sessao
         self._cifra = cifra
 
-    async def salvar_login(self, dados: DadosSuap, tokens: TokensSuap) -> int:
+    async def termo_aceito(self, suap_user_id: str) -> str | None:
+        async with self._fabrica_sessao() as sessao:
+            return await sessao.scalar(
+                select(AlunoModelo.termo_versao).where(AlunoModelo.suap_user_id == suap_user_id)
+            )
+
+    async def salvar_login(
+        self, dados: DadosSuap, tokens: TokensSuap, termo_versao: str, agora: datetime
+    ) -> int:
         async with self._fabrica_sessao.begin() as sessao:
             novo = insert(AlunoModelo).values(
-                suap_user_id=dados.suap_user_id, nome=dados.nome, email_aviso=dados.email
+                suap_user_id=dados.suap_user_id,
+                nome=dados.nome,
+                email_aviso=dados.email,
+                termo_versao=termo_versao,
+                termo_aceito_em=agora,
             )
             aluno_id = await sessao.scalar(
                 novo.on_conflict_do_update(
                     index_elements=[AlunoModelo.suap_user_id],
                     set_={
                         "nome": novo.excluded.nome,
+                        "termo_versao": novo.excluded.termo_versao,
+                        "termo_aceito_em": case(
+                            (
+                                AlunoModelo.termo_versao == novo.excluded.termo_versao,
+                                AlunoModelo.termo_aceito_em,
+                            ),
+                            else_=novo.excluded.termo_aceito_em,
+                        ),
                         # O login novo resolve o acesso vencido, mas não desfaz uma pausa
                         "status": case(
                             (
@@ -73,6 +94,8 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                 email_aviso=modelo.email_aviso,
                 status=StatusAluno(modelo.status),
                 hora_resumo=modelo.hora_resumo,
+                email_pendente=modelo.email_pendente,
+                termo_versao=modelo.termo_versao,
             ),
             # Um tipo de aviso criado depois do cadastro começa ligado
             preferencias={tipo: salvas.get(tipo.value, True) for tipo in TipoAviso},
@@ -82,13 +105,11 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
         self,
         aluno_id: int,
         *,
-        email_aviso: str | None = None,
         hora_resumo: time | None = None,
         status: StatusAluno | None = None,
         preferencias: Mapping[TipoAviso, bool] | None = None,
     ) -> None:
         campos = {
-            "email_aviso": email_aviso,
             "hora_resumo": hora_resumo,
             "status": status.value if status else None,
         }
@@ -112,11 +133,60 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                     )
                 )
 
+    async def guardar_email_pendente(
+        self, aluno_id: int, email: str, agora: datetime, limite: datetime
+    ) -> None:
+        async with self._fabrica_sessao.begin() as sessao:
+            # A condição fica no UPDATE para dois pedidos juntos não mandarem dois e-mails
+            guardado = await sessao.scalar(
+                update(AlunoModelo)
+                .where(
+                    AlunoModelo.id == aluno_id,
+                    or_(
+                        AlunoModelo.email_pedido_em.is_(None),
+                        AlunoModelo.email_pedido_em <= limite,
+                    ),
+                )
+                .values(email_pendente=email, email_pedido_em=agora)
+                .returning(AlunoModelo.id)
+            )
+            if guardado is not None:
+                return
+            if await sessao.get(AlunoModelo, aluno_id) is None:
+                raise AlunoNaoEncontrado
+            raise PedidoRecente
+
+    async def descartar_email_pendente(self, aluno_id: int, email: str) -> None:
+        async with self._fabrica_sessao.begin() as sessao:
+            await sessao.execute(
+                update(AlunoModelo)
+                .where(AlunoModelo.id == aluno_id, AlunoModelo.email_pendente == email)
+                .values(email_pendente=None, email_pedido_em=None)
+            )
+
+    async def confirmar_email(self, aluno_id: int, email: str) -> bool:
+        async with self._fabrica_sessao.begin() as sessao:
+            confirmado = await sessao.scalar(
+                update(AlunoModelo)
+                .where(AlunoModelo.id == aluno_id, AlunoModelo.email_pendente == email)
+                .values(email_aviso=email, email_pendente=None)
+                .returning(AlunoModelo.id)
+            )
+        return confirmado is not None
+
+    async def apagar(self, aluno_id: int) -> None:
+        async with self._fabrica_sessao.begin() as sessao:
+            # As outras tabelas do aluno vão junto (ON DELETE CASCADE)
+            await sessao.execute(delete(AlunoModelo).where(AlunoModelo.id == aluno_id))
+
     async def listar_ativos(self) -> list[int]:
         async with self._fabrica_sessao() as sessao:
             ids = await sessao.scalars(
                 select(AlunoModelo.id)
-                .where(AlunoModelo.status == StatusAluno.ATIVO.value)
+                .where(
+                    AlunoModelo.status == StatusAluno.ATIVO.value,
+                    AlunoModelo.termo_versao.is_not(None),
+                )
                 .order_by(AlunoModelo.id)
             )
             return list(ids)
@@ -127,6 +197,7 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                 select(AlunoModelo.id)
                 .where(
                     AlunoModelo.status == StatusAluno.ATIVO.value,
+                    AlunoModelo.termo_versao.is_not(None),
                     AlunoModelo.email_aviso.is_not(None),
                     AlunoModelo.hora_resumo <= agora.time(),
                     or_(

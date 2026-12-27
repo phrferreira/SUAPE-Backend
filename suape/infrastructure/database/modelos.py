@@ -31,6 +31,12 @@ class AlunoModelo(Base):
     nome: Mapped[str] = mapped_column(String(255))
     # Vazio quando o SUAP não informa e-mail e o aluno ainda não digitou um
     email_aviso: Mapped[str | None] = mapped_column(String(320))
+    # Só vira email_aviso quando o aluno abre o link enviado a ele
+    email_pendente: Mapped[str | None] = mapped_column(String(320))
+    email_pedido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Vazios em quem se cadastrou antes do termo: o worker espera o aceite
+    termo_versao: Mapped[str | None] = mapped_column(String(20))
+    termo_aceito_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), server_default=StatusAluno.ATIVO.value)
     hora_resumo: Mapped[time] = mapped_column(server_default=HORA_RESUMO_PADRAO.isoformat())
     # Dia, em Fortaleza, do último resumo montado: evita dois no mesmo dia

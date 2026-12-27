@@ -70,14 +70,29 @@ class MontadorDeEmail:
         )
         self._html = ambiente.get_template("avisos.html")
         self._texto = ambiente.get_template("avisos.txt")
+        self._confirmacao_html = ambiente.get_template("confirmacao.html")
+        self._confirmacao_texto = ambiente.get_template("confirmacao.txt")
 
-    def montar(self, nome: str, eventos: list[Evento]) -> Conteudo:
+    def montar(self, nome: str, eventos: list[Evento], link_descadastro: str) -> Conteudo:
         itens = [self._item(evento.tipo, evento.payload) for evento in eventos]
-        dados = {"nome": nome, "itens": itens, "link_preferencias": self._front_url}
+        dados = {
+            "nome": nome,
+            "itens": itens,
+            "link_preferencias": self._front_url,
+            "link_descadastro": link_descadastro,
+        }
         return Conteudo(
             assunto=self._assunto(eventos, itens),
             html=self._html.render(dados),
             texto=self._texto.render(dados),
+        )
+
+    def montar_confirmacao(self, link: str) -> Conteudo:
+        """Sem o nome do aluno: o endereço digitado pode ser de outra pessoa."""
+        return Conteudo(
+            assunto="Confirme seu e-mail no SUAPE",
+            html=self._confirmacao_html.render(link=link),
+            texto=self._confirmacao_texto.render(link=link),
         )
 
     @staticmethod
