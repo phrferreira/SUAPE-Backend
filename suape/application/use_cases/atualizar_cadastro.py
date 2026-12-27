@@ -15,7 +15,6 @@ class AtualizarCadastro:
         self,
         aluno_id: int,
         *,
-        email_aviso: str | None = None,
         hora_resumo: time | None = None,
         pausado: bool | None = None,
         preferencias: Mapping[TipoAviso, bool] | None = None,
@@ -28,7 +27,6 @@ class AtualizarCadastro:
             status = StatusAluno.PAUSADO if pausado else StatusAluno.ATIVO
         await self._alunos.atualizar(
             aluno_id,
-            email_aviso=email_aviso,
             hora_resumo=hora_resumo,
             status=status,
             preferencias=preferencias,

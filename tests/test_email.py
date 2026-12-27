@@ -7,13 +7,14 @@ from suape.application.ports.evento_repository_port import Lote
 from suape.domain.evento import Evento
 from suape.infrastructure.email.conteudo import MontadorDeEmail
 from suape.infrastructure.email.resend_notificador_adapter import ResendNotificadorAdapter
+from suape.infrastructure.security.hmac_link_adapter import HmacLinkAdapter
 
 
 def montar(*eventos: Evento):
     montador = MontadorDeEmail(
         suap_url="https://suap.teste", front_url="http://site.teste", url_login="http://api/login"
     )
-    return montador.montar("Aluna", list(eventos))
+    return montador.montar("Aluna", list(eventos), "http://api.teste/descadastro?token=x")
 
 
 def material(url: str | None, descricao: str = "Slides") -> Evento:
@@ -62,7 +63,12 @@ async def test_recusa_do_resend_explica_a_causa_sem_mostrar_emails(monkeypatch, 
     montador = MontadorDeEmail(
         suap_url="https://s.teste", front_url="http://f", url_login="http://l"
     )
-    notificador = ResendNotificadorAdapter(api_key="x", remetente="a@b.co", montador=montador)
+    notificador = ResendNotificadorAdapter(
+        api_key="x",
+        remetente="a@b.co",
+        montador=montador,
+        links=HmacLinkAdapter("chave", "http://api.teste"),
+    )
     with pytest.raises(FalhaNoEnvio, match=causa) as erro:
-        await notificador.enviar(Lote("1", "Aluna", "a@b.co", [material(None)]))
+        await notificador.enviar(Lote("1", 1, "Aluna", "a@b.co", [material(None)]))
     assert "a@b.co" not in str(erro.value)

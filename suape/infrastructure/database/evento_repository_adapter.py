@@ -95,7 +95,9 @@ class EventoRepositoryAdapter(EventoRepositoryPort):
         eventos = [
             Evento(m.tipo_aviso, m.chave_unica, m.payload, Entrega(m.entrega)) for m, _, _ in linhas
         ]
-        return Lote(id=lote_id, nome=nome, email=email, eventos=eventos)
+        return Lote(
+            id=lote_id, aluno_id=linhas[0][0].aluno_id, nome=nome, email=email, eventos=eventos
+        )
 
     async def marcar_enviado(self, lote_id: str, quando: datetime) -> None:
         async with self._fabrica_sessao.begin() as sessao:

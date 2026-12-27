@@ -18,3 +18,6 @@ class Aluno:
     email_aviso: str | None
     status: StatusAluno
     hora_resumo: time
+    # Digitado pelo aluno, à espera do clique no link enviado a ele
+    email_pendente: str | None = None
+    termo_versao: str | None = None

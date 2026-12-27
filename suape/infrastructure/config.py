@@ -20,6 +20,8 @@ class Config(BaseSettings):
 
     resend_api_key: SecretStr | None = None
     email_remetente: str | None = None
+    # Aparece no termo, para pedidos sobre dados pessoais
+    email_contato: str | None = None
 
     ciclo_minutos: int = Field(default=30, ge=1)
     # Espera antes de cada chamada do worker, para não martelar o SUAP

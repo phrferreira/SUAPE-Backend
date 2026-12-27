@@ -2,9 +2,8 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, NamedTuple
-from urllib.parse import urljoin
 
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -19,34 +18,10 @@ from suape.infrastructure.database.ciclo_repository_adapter import CicloReposito
 from suape.infrastructure.database.evento_repository_adapter import EventoRepositoryAdapter
 from suape.infrastructure.database.sessao import criar_engine, criar_fabrica_sessao
 from suape.infrastructure.database.snapshot_repository_adapter import SnapshotRepositoryAdapter
-from suape.infrastructure.email.conteudo import MontadorDeEmail
-from suape.infrastructure.email.resend_notificador_adapter import ResendNotificadorAdapter
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
 from suape.infrastructure.suap.suap_auth_adapter import SuapAuthAdapter
 from suape.infrastructure.suap.suap_consulta_adapter import SuapConsultaAdapter
-
-log = logging.getLogger(__name__)
-
-
-def agora_utc() -> datetime:
-    return datetime.now(UTC)
-
-
-def criar_notificador(config: Config) -> ResendNotificadorAdapter | None:
-    if not config.resend_api_key or not config.email_remetente:
-        log.warning("RESEND_API_KEY ou EMAIL_REMETENTE vazio: os avisos ficam guardados no banco")
-        return None
-    montador = MontadorDeEmail(
-        suap_url=config.suap_url,
-        front_url=config.front_url,
-        # /auth/login fica ao lado do /auth/callback cadastrado no SUAP
-        url_login=urljoin(config.suap_redirect_uri, "login"),
-    )
-    return ResendNotificadorAdapter(
-        api_key=config.resend_api_key.get_secret_value(),
-        remetente=config.email_remetente,
-        montador=montador,
-    )
+from suape.presentation.montagem import agora_utc, criar_notificador
 
 
 class Worker(NamedTuple):

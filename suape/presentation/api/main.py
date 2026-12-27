@@ -1,15 +1,18 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from suape.application.use_cases.apagar_conta import ApagarConta
 from suape.application.use_cases.atualizar_cadastro import AtualizarCadastro
 from suape.application.use_cases.concluir_login import ConcluirLogin
+from suape.application.use_cases.confirmar_email import ConfirmarEmail
 from suape.application.use_cases.iniciar_login import IniciarLogin
 from suape.application.use_cases.obter_cadastro import ObterCadastro
+from suape.application.use_cases.pedir_troca_de_email import PedirTrocaDeEmail
 from suape.application.use_cases.verificar_saude import VerificarSaude
 from suape.application.use_cases.verificar_worker import VerificarWorker
 from suape.infrastructure.config import Config, obter_config
@@ -20,7 +23,9 @@ from suape.infrastructure.database.sessao import criar_engine, criar_fabrica_ses
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
 from suape.infrastructure.suap.suap_auth_adapter import SuapAuthAdapter
 from suape.presentation.api.cookies import CookieCifrado
-from suape.presentation.api.routes import cadastro, login, saude
+from suape.presentation.api.logs import proteger_log_de_acesso
+from suape.presentation.api.routes import cadastro, links, login, saude, termo
+from suape.presentation.montagem import agora_utc, criar_links, criar_notificador
 
 
 def criar_app(
@@ -28,6 +33,7 @@ def criar_app(
 ) -> FastAPI:
     """`transporte_suap` troca a rede por respostas falsas nos testes."""
     config = config or obter_config()
+    proteger_log_de_acesso()
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
@@ -42,10 +48,16 @@ def criar_app(
         app.state.verificar_worker = VerificarWorker(
             CicloRepositoryAdapter(fabrica_sessao),
             limite=timedelta(minutes=config.ciclo_minutos + 5),
-            agora=lambda: datetime.now(UTC),
+            agora=agora_utc,
         )
         app.state.obter_cadastro = ObterCadastro(alunos)
         app.state.atualizar_cadastro = AtualizarCadastro(alunos)
+        links_assinados = criar_links(config)
+        app.state.pedir_troca_de_email = PedirTrocaDeEmail(
+            alunos, links_assinados, criar_notificador(config), agora_utc
+        )
+        app.state.confirmar_email = ConfirmarEmail(alunos, links_assinados, agora_utc)
+        app.state.apagar_conta = ApagarConta(alunos, links_assinados)
         app.state.iniciar_login = app.state.concluir_login = None
         if config.suap_client_id and config.suap_client_secret:
             suap = SuapAuthAdapter(
@@ -55,7 +67,7 @@ def criar_app(
                 redirect_uri=config.suap_redirect_uri,
             )
             app.state.iniciar_login = IniciarLogin(suap)
-            app.state.concluir_login = ConcluirLogin(suap, alunos)
+            app.state.concluir_login = ConcluirLogin(suap, alunos, agora_utc)
 
         seguro = config.suap_redirect_uri.startswith("https://")
         app.state.cookie_login = CookieCifrado(
@@ -73,10 +85,12 @@ def criar_app(
         CORSMiddleware,
         allow_origins=[config.front_url.rstrip("/")],
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
     app.include_router(saude.router)
     app.include_router(login.router)
     app.include_router(cadastro.router)
+    app.include_router(termo.router)
+    app.include_router(links.router)
     return app

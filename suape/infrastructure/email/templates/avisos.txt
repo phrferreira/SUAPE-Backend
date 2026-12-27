@@ -9,3 +9,4 @@ Olá, {{ nome }}!
 --
 O SUAPE não é um sistema oficial do IFRN. Você recebe este e-mail porque se cadastrou nele.
 Mudar preferências ou pausar os avisos: {{ link_preferencias }}
+Descadastrar e apagar meus dados: {{ link_descadastro }}

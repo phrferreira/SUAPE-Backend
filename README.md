@@ -18,10 +18,10 @@ suape/
     database/       SQLAlchemy: conexão, modelos e repositórios
     suap/           cliente OAuth2; sources/ normaliza as respostas
     email/          templates e envio pelo Resend
-    security/       cifra dos tokens
+    security/       cifra dos tokens e assinatura dos links
     config.py       variáveis de ambiente
   presentation/     entradas do sistema
-    api/            FastAPI: login, preferências, descadastro
+    api/            FastAPI: login, termo, preferências, descadastro
     worker/         APScheduler: ciclo de consultas e resumo diário
 migrations/         Alembic
 tests/              testes e fixtures sem dados reais
@@ -39,13 +39,19 @@ Precisa de [uv](https://docs.astral.sh/uv/) e Docker.
 5. Suba a API: `uv run uvicorn suape.presentation.api.main:criar_app --factory --reload`
 6. Em outro terminal, suba o worker: `uv run python -m suape.presentation.worker`
 
-Para entrar com o SUAP, preencha `SUAP_CLIENT_ID` e `SUAP_CLIENT_SECRET` no `.env` e abra <http://localhost:8000/auth/login>. Depois do login a API volta para `FRONT_URL`; sem o site no ar, confira o cadastro em <http://localhost:8000/me>.
+Para entrar com o SUAP, preencha `SUAP_CLIENT_ID` e `SUAP_CLIENT_SECRET` no `.env` e abra <http://localhost:8000/auth/login?termo=2026-12-27>. O `termo` é a versão aceita, a mesma de <http://localhost:8000/termo>; sem ela, um cadastro novo volta com `?erro=termo_pendente`. Depois do login a API volta para `FRONT_URL`; sem o site no ar, confira o cadastro em <http://localhost:8000/me>.
 
 A API responde em <http://localhost:8000/health> e a documentação fica em <http://localhost:8000/docs>.
 
 O worker consulta o SUAP a cada `CICLO_MINUTOS`. A primeira consulta só guarda a foto dos dados; os avisos começam na mudança seguinte. Sem `RESEND_API_KEY` e `EMAIL_REMETENTE`, os avisos ficam guardados no banco e saem quando os dois forem preenchidos. <http://localhost:8000/health/worker> mostra se o último ciclo terminou no prazo.
 
 O resumo diário sai na hora que o aluno escolheu (`hora_resumo`, 7h por padrão, no horário de Fortaleza) e só lê o que o worker já guardou. `LIMITES_FREQUENCIA` define abaixo de quais percentuais a frequência vira lembrete.
+
+## Dados do aluno
+
+- **Termo:** o site mostra o texto de `GET /termo` e manda a versão aceita em `/auth/login?termo=`. Sem o aceite, nada é guardado e o worker não consulta. O texto e a versão ficam em `suape/domain/termo.py`; preencha `EMAIL_CONTATO` antes de abrir para outras pessoas.
+- **Trocar o e-mail:** `POST /me/email` manda um link ao endereço novo, que só passa a valer depois do clique. Precisa do Resend configurado.
+- **Apagar a conta:** `DELETE /me`, ou o link no fim de cada e-mail. Remove o aluno e tudo que é dele.
 
 ## Adicionar um aviso
 

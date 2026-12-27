@@ -1,0 +1,9 @@
+Olá!
+
+Alguém pediu para receber os avisos do SUAPE neste e-mail. Se foi você, confirme em até 24 horas:
+{{ link }}
+
+Se não foi você, ignore esta mensagem: sem a confirmação, nenhum aviso chega aqui.
+
+--
+O SUAPE não é um sistema oficial do IFRN.

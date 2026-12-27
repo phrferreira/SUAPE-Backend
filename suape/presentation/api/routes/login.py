@@ -4,7 +4,7 @@ import secrets
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
-from suape.application.erros import LoginRecusado, SuapIndisponivel
+from suape.application.erros import LoginRecusado, SuapIndisponivel, TermoNaoAceito
 from suape.presentation.api.dependencias import (
     ConcluirLoginDep,
     ConfigDep,
@@ -18,10 +18,17 @@ router = APIRouter(prefix="/auth", tags=["login"])
 
 
 @router.get("/login", status_code=303, response_class=RedirectResponse)
-async def entrar(iniciar_login: IniciarLoginDep, cookie_login: CookieLoginDep) -> RedirectResponse:
+async def entrar(
+    iniciar_login: IniciarLoginDep, cookie_login: CookieLoginDep, termo: str = ""
+) -> RedirectResponse:
+    """`termo` é a versão que o aluno aceitou no site. Quem já aceitou não precisa mandar."""
     login = iniciar_login.executar()
     resposta = RedirectResponse(login.url, status_code=303)
-    cookie_login.gravar(resposta, {"estado": login.estado, "verificador": login.verificador})
+    cookie_login.gravar(
+        resposta,
+        # Cortado: um valor enorme estouraria o limite do cookie
+        {"estado": login.estado, "verificador": login.verificador, "termo": termo[:20]},
+    )
     return resposta
 
 
@@ -45,10 +52,12 @@ async def callback(
     else:
         erro = None
         try:
-            aluno_id = await concluir_login.executar(code, login["verificador"])
+            aluno_id = await concluir_login.executar(code, login["verificador"], login.get("termo"))
         except LoginRecusado as falha:
             log.warning("Login recusado pelo SUAP: %s", falha)
             erro = "login_recusado"
+        except TermoNaoAceito:
+            erro = "termo_pendente"
         except SuapIndisponivel as falha:
             log.warning("SUAP indisponível no login: %s", falha)
             erro = "suap_indisponivel"
