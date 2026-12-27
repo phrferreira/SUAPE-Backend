@@ -11,6 +11,8 @@ from suape.application.use_cases.enviar_avisos import EnviarAvisos
 log = logging.getLogger(__name__)
 
 GUARDAR_POR = timedelta(days=90)
+# Sem a chave antiga, o mesmo aviso sairia de novo num curso de período anual
+GUARDAR_FREQUENCIA_POR = timedelta(days=400)
 ESPERA_INICIAL = timedelta(minutes=30)
 ESPERA_MAXIMA = timedelta(hours=4)
 
@@ -47,7 +49,9 @@ class ExecutarCiclo:
 
         terminado_em = self._agora()
         await self._ciclos.registrar(ciclo, terminado_em)
-        await self._eventos.apagar_anteriores_a(terminado_em - GUARDAR_POR)
+        await self._eventos.apagar_anteriores_a(
+            terminado_em - GUARDAR_POR, terminado_em - GUARDAR_FREQUENCIA_POR
+        )
         await self._ciclos.apagar_anteriores_a(terminado_em - GUARDAR_POR)
         log.info(
             "Ciclo: %s alunos, %s consultas, %s falhas, %s avisos novos",

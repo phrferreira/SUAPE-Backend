@@ -1,9 +1,10 @@
 """O ciclo inteiro, com banco de verdade e respostas falsas do SUAP e do Resend."""
 
+import asyncio
 import json
 from collections import Counter
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from itertools import count
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
+from suape.domain.datas import FUSO
 from suape.domain.evento import Evento
 from suape.domain.fonte import Fonte
 from suape.domain.snapshot import Snapshot
@@ -28,7 +30,7 @@ from suape.infrastructure.database.snapshot_repository_adapter import SnapshotRe
 from suape.infrastructure.security.fernet_cifra_adapter import FernetCifraAdapter
 from suape.infrastructure.suap.suap_consulta_adapter import SuapConsultaAdapter
 from suape.presentation.api.main import criar_app
-from suape.presentation.worker.__main__ import montar_ciclo
+from suape.presentation.worker.__main__ import montar_worker
 
 novos_ids = count(9000)
 VAZIO = {"results": [], "count": 0, "next": None, "previous": None}
@@ -50,6 +52,8 @@ class SuapFalso:
             "/api/ensino/meus-periodos-letivos/": ler("periodos"),
             "/api/ensino/diarios/2027.1/": VAZIO,
             "/api/ensino/diarios/2026.1/": ler("diarios"),
+            "/api/ensino/frequencia-periodo-letivo/2026/1/": ler("frequencia"),
+            "/api/ensino/meu-calendario-academico/2026/1/": ler("calendario"),
         }
         self.publicar("antes")
 
@@ -98,7 +102,7 @@ class Cenario:
         self.suap = suap
         self.agora = datetime.now(UTC)
         self.url = config.database_url.get_secret_value()
-        self.ciclo = None
+        self.ciclo = self.resumo = None
         self.aluno_id = 0
 
     async def rodar(self, depois_de: timedelta = timedelta(0)) -> None:
@@ -148,8 +152,8 @@ async def preparar(config, validade=timedelta(days=30)):
     )
     cenario.alunos = alunos
     transporte = httpx.MockTransport(cenario.suap)
-    async with montar_ciclo(config, transporte, lambda: cenario.agora) as ciclo:
-        cenario.ciclo = ciclo
+    async with montar_worker(config, transporte, lambda: cenario.agora) as worker:
+        cenario.ciclo, cenario.resumo = worker
         yield cenario
     await engine.dispose()
 
@@ -489,3 +493,177 @@ async def test_saude_do_worker(config, cenario):
         await cenario.sql("UPDATE ciclos SET terminado_em = now() - interval '36 minutes'")
         assert cliente.get("/health/worker").status_code == 503
         assert cliente.get("/health").status_code == 200
+
+
+def as_horas(cenario, hora: int, minuto: int = 0, dias: int = 1) -> None:
+    """Leva o relógio para a hora de Fortaleza, `dias` depois de hoje."""
+    dia = datetime.now(FUSO).date() + timedelta(days=dias)
+    cenario.agora = datetime.combine(dia, time(hora, minuto), FUSO).astimezone(UTC)
+
+
+def marcar(cenario, dias: int) -> None:
+    """Põe um trabalho, uma avaliação e um fim de etapa para `dias` depois de amanhã."""
+    data = (datetime.now(FUSO).date() + timedelta(days=1 + dias)).isoformat()
+    rotas = cenario.suap.rotas
+    rotas["/api/ensino/diarios/501/trabalhos/"]["results"][0]["data_limite"] = data
+    rotas["/api/ensino/minhas-proximas-avaliacoes/"]["results"][0]["data"] = data
+    rotas["/api/ensino/meu-calendario-academico/2026/1/"]["data_fim_etapa_1"] = data
+
+
+async def test_resumo_sai_uma_vez_na_hora_escolhida_sem_chamar_o_suap(cenario, emails):
+    marcar(cenario, dias=1)
+    as_horas(cenario, 6, 50)
+    await cenario.rodar()
+    chamadas = cenario.suap.chamadas.total()
+    await cenario.resumo.executar()
+    assert emails == []
+
+    as_horas(cenario, 7)
+    await cenario.resumo.executar()
+    (email,) = emails
+    assert email["subject"] == "Seu resumo do dia: 4 lembretes"
+    for trecho in (
+        "Prazo de trabalho em Matemática",
+        "Lista 1. Prazo: amanhã, ",
+        "Prova 1. Data: amanhã, ",
+        "Agora: 78%, abaixo de 80%.",
+        "Fim da etapa 1",
+    ):
+        assert trecho in email["text"]
+        assert trecho in email["html"]
+
+    # Nem mudar a hora nem rodar de novo repete o resumo do dia
+    await cenario.alunos.atualizar(cenario.aluno_id, hora_resumo=time(18, 0))
+    as_horas(cenario, 18, 1)
+    await cenario.resumo.executar()
+    assert len(emails) == 1
+    assert cenario.suap.chamadas.total() == chamadas
+
+    # No dia do prazo só o trabalho lembra outra vez
+    as_horas(cenario, 18, dias=2)
+    await cenario.resumo.executar()
+    assert emails[1]["subject"] == "Seu resumo do dia: 1 lembrete"
+    assert "Lista 1. Prazo: hoje, " in emails[1]["text"]
+
+
+async def test_duas_execucoes_do_resumo_juntas_mandam_um_email_so(cenario, emails):
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    await asyncio.gather(cenario.resumo.executar(), cenario.resumo.executar())
+    assert len({email["idempotency_key"] for email in emails}) == 1
+    assert len(await cenario.sql("SELECT 1 FROM eventos")) == 4
+
+
+@pytest.mark.parametrize("campo", ["status = 'pausado'", "email_aviso = NULL"])
+async def test_quem_nao_recebe_nao_acumula_lembretes(cenario, emails, campo):
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    await cenario.sql(f"UPDATE alunos SET {campo}")
+    await cenario.resumo.executar()
+    assert emails == []
+    assert not await cenario.sql("SELECT 1 FROM eventos")
+
+
+async def test_resumo_que_falhou_sai_no_ciclo_seguinte_mas_nao_no_outro_dia(
+    cenario, emails, monkeypatch
+):
+    async def recusar(*_):
+        raise ResendError(500, "application_error", "falha", "")
+
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    with monkeypatch.context() as m:
+        m.setattr(resend.Emails, "send_async", recusar)
+        await cenario.resumo.executar()
+    await cenario.rodar(MEIA_HORA)
+    assert len(emails) == 1
+
+    await cenario.sql("UPDATE eventos SET enviado_em = NULL")
+    as_horas(cenario, 5, dias=2)
+    await cenario.rodar()
+    assert len(emails) == 1
+
+
+async def test_lembrete_que_nao_saiu_no_dia_e_montado_de_novo_no_seguinte(
+    cenario, emails, monkeypatch
+):
+    async def recusar(*_):
+        raise ResendError(500, "application_error", "falha", "")
+
+    marcar(cenario, dias=2)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    with monkeypatch.context() as m:
+        m.setattr(resend.Emails, "send_async", recusar)
+        await cenario.resumo.executar()
+    as_horas(cenario, 8, dias=2)
+    await cenario.resumo.executar()
+    (email,) = emails
+    for trecho in ("abaixo de 80%", "Fim da etapa 1", "Prazo: amanhã"):
+        assert trecho in email["text"]
+    assert email["subject"] == "Seu resumo do dia: 4 lembretes"
+
+
+async def test_avisos_e_resumo_vao_em_emails_separados(cenario, emails, monkeypatch):
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    cenario.suap.publicar("depois")
+
+    async def recusar(*_):
+        raise ResendError(500, "application_error", "falha", "")
+
+    with monkeypatch.context() as m:
+        m.setattr(resend.Emails, "send_async", recusar)
+        await cenario.resumo.executar()
+    await cenario.rodar(MEIA_HORA)
+    assert sorted(e["subject"] for e in emails) == [
+        "9 novidades no SUAP",
+        "Seu resumo do dia: 4 lembretes",
+    ]
+
+
+async def test_lembrete_desligado_nao_consulta_nem_avisa(cenario, emails):
+    ligados = {t: t is TipoAviso.PRAZO_TRABALHO for t in TipoAviso}
+    await cenario.alunos.atualizar(cenario.aluno_id, preferencias=ligados)
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    # O lembrete precisa da foto dos trabalhos mesmo com o aviso de trabalho novo desligado
+    assert set(cenario.suap.chamadas) == {
+        "/api/ensino/meus-periodos-letivos/",
+        "/api/ensino/diarios/2027.1/",
+        "/api/ensino/diarios/2026.1/",
+        "/api/ensino/diarios/501/trabalhos/",
+    }
+    await cenario.resumo.executar()
+    assert emails[0]["subject"] == "Seu resumo do dia: 1 lembrete"
+
+
+async def test_frequencia_a_cada_3_horas_e_calendario_uma_vez_por_dia(cenario):
+    chamadas = cenario.suap.chamadas
+    await cenario.rodar()
+    await cenario.rodar(MEIA_HORA)
+    assert chamadas["/api/ensino/frequencia-periodo-letivo/2026/1/"] == 1
+    await cenario.rodar(timedelta(hours=2, minutes=30))
+    assert chamadas["/api/ensino/frequencia-periodo-letivo/2026/1/"] == 2
+    assert chamadas["/api/ensino/meu-calendario-academico/2026/1/"] == 1
+    await cenario.rodar(timedelta(days=1))
+    assert chamadas["/api/ensino/meu-calendario-academico/2026/1/"] == 2
+
+
+async def test_frequencia_baixa_nao_repete_depois_da_limpeza_de_90_dias(cenario, emails):
+    marcar(cenario, dias=1)
+    as_horas(cenario, 8)
+    await cenario.rodar()
+    await cenario.resumo.executar()
+    await cenario.sql("UPDATE eventos SET criado_em = criado_em - interval '91 days'")
+    await cenario.rodar(MEIA_HORA)
+    (evento,) = await cenario.sql("SELECT chave_unica FROM eventos")
+    assert evento["chave_unica"] == "frequencia_baixa:2026.1:geral:80"
+    as_horas(cenario, 8, dias=4)
+    await cenario.resumo.executar()
+    assert len(emails) == 1

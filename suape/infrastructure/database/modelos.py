@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import (
@@ -33,6 +33,8 @@ class AlunoModelo(Base):
     email_aviso: Mapped[str | None] = mapped_column(String(320))
     status: Mapped[str] = mapped_column(String(20), server_default=StatusAluno.ATIVO.value)
     hora_resumo: Mapped[time] = mapped_column(server_default=HORA_RESUMO_PADRAO.isoformat())
+    # Dia, em Fortaleza, do último resumo montado: evita dois no mesmo dia
+    ultimo_resumo: Mapped[date | None]
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

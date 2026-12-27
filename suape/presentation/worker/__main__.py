@@ -3,7 +3,7 @@ import logging
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
 import httpx
@@ -11,6 +11,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from suape.application.use_cases.consultar_aluno import ConsultarAluno
 from suape.application.use_cases.enviar_avisos import EnviarAvisos
+from suape.application.use_cases.enviar_resumo import EnviarResumo
 from suape.application.use_cases.executar_ciclo import ExecutarCiclo
 from suape.infrastructure.config import Config, obter_config
 from suape.infrastructure.database.aluno_repository_adapter import AlunoRepositoryAdapter
@@ -48,12 +49,17 @@ def criar_notificador(config: Config) -> ResendNotificadorAdapter | None:
     )
 
 
+class Worker(NamedTuple):
+    ciclo: ExecutarCiclo
+    resumo: EnviarResumo
+
+
 @asynccontextmanager
-async def montar_ciclo(
+async def montar_worker(
     config: Config,
     transporte_suap: httpx.AsyncBaseTransport | None = None,
     agora: Callable[[], datetime] = agora_utc,
-) -> AsyncIterator[ExecutarCiclo]:
+) -> AsyncIterator[Worker]:
     """`transporte_suap` e `agora` são trocados nos testes."""
     if not config.suap_client_id or not config.suap_client_secret:
         raise RuntimeError("Preencha SUAP_CLIENT_ID e SUAP_CLIENT_SECRET no .env")
@@ -61,7 +67,9 @@ async def montar_ciclo(
     fabrica_sessao = criar_fabrica_sessao(engine)
     cifra = FernetCifraAdapter(config.chaves_cifra.get_secret_value())
     alunos = AlunoRepositoryAdapter(fabrica_sessao, cifra)
+    snapshots = SnapshotRepositoryAdapter(fabrica_sessao)
     eventos = EventoRepositoryAdapter(fabrica_sessao)
+    enviar_avisos = EnviarAvisos(eventos, criar_notificador(config), agora)
     async with httpx.AsyncClient(
         base_url=config.suap_url, timeout=30, transport=transporte_suap
     ) as http:
@@ -72,27 +80,32 @@ async def montar_ciclo(
             redirect_uri=config.suap_redirect_uri,
         )
         try:
-            yield ExecutarCiclo(
+            ciclo = ExecutarCiclo(
                 alunos,
                 eventos,
                 CicloRepositoryAdapter(fabrica_sessao),
                 ConsultarAluno(
                     alunos,
-                    SnapshotRepositoryAdapter(fabrica_sessao),
+                    snapshots,
                     suap_auth,
                     SuapConsultaAdapter(http, pausa=config.suap_pausa_segundos),
                     agora,
                 ),
-                EnviarAvisos(eventos, criar_notificador(config), agora),
+                enviar_avisos,
                 agora,
             )
+            resumo = EnviarResumo(
+                alunos, snapshots, eventos, enviar_avisos, config.limites_frequencia, agora
+            )
+            yield Worker(ciclo, resumo)
         finally:
             await engine.dispose()
 
 
-def criar_agendador(
-    config: Config, ciclo: Callable[[], Coroutine[Any, Any, None]]
-) -> AsyncIOScheduler:
+Tarefa = Callable[[], Coroutine[Any, Any, None]]
+
+
+def criar_agendador(config: Config, ciclo: Tarefa, resumo: Tarefa) -> AsyncIOScheduler:
     agendador = AsyncIOScheduler(timezone="America/Fortaleza")
     agendador.add_job(
         ciclo,
@@ -105,15 +118,27 @@ def criar_agendador(
         # Sem limite de atraso: o padrão de 1 s pularia o ciclo de um computador que dormiu
         misfire_grace_time=None,
     )
+    # Cada aluno escolhe a hora: olha a cada minuto quem já chegou nela, com uma consulta ao banco
+    agendador.add_job(
+        resumo,
+        "interval",
+        minutes=1,
+        id="resumo",
+        next_run_time=agora_utc(),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=None,
+    )
     return agendador
 
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # uma linha por chamada ao SUAP
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)  # duas linhas por minuto
     config = obter_config()
-    async with montar_ciclo(config) as ciclo:
-        agendador = criar_agendador(config, ciclo.executar)
+    async with montar_worker(config) as worker:
+        agendador = criar_agendador(config, worker.ciclo.executar, worker.resumo.executar)
         agendador.start()
         try:
             await asyncio.Event().wait()

@@ -4,9 +4,7 @@ from datetime import datetime
 
 from suape.domain.evento import Evento
 from suape.domain.fonte import Fonte
-from suape.domain.snapshot import Snapshot
-
-Fotos = dict[tuple[Fonte, str], Snapshot]
+from suape.domain.snapshot import Fotos, Snapshot
 
 
 class SnapshotRepositoryPort(ABC):

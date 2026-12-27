@@ -1,0 +1,19 @@
+{
+  "id": 1,
+  "descricao": "Calendário PRIVADO",
+  "tipo": "Anual",
+  "data_inicio": "2026-02-02",
+  "data_fim": "2026-12-18",
+  "data_fechamento_periodo": "2026-12-22",
+  "eh_calendario_referencia": true,
+  "qtd_etapas": 2,
+  "data_inicio_etapa_1": "2026-02-02",
+  "data_fim_etapa_1": "2026-05-20",
+  "data_inicio_etapa_2": "2026-05-21",
+  "data_fim_etapa_2": "2026-08-10",
+  "data_inicio_etapa_3": null,
+  "data_fim_etapa_3": null,
+  "data_inicio_trancamento": "2026-05-18",
+  "data_fim_trancamento": "2026-06-01",
+  "data_inicio_prova_final": "2026-12-10"
+}

@@ -8,7 +8,8 @@ from urllib.parse import urljoin, urlsplit
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from suape.domain.alerts import auxilio_alimentacao, topico
-from suape.domain.evento import PRECISA_LOGIN, Evento
+from suape.domain.evento import PRECISA_LOGIN, Entrega, Evento
+from suape.domain.reminders import datas_calendario
 from suape.domain.tipo_aviso import TipoAviso
 
 ETAPAS = {
@@ -25,6 +26,12 @@ REFEICOES = {
     "cafe_da_manha": "café da manhã",
     "almoco": "almoço",
     "jantar": "jantar",
+}
+MARCOS = {
+    **{f"fim_etapa_{n}": f"Fim da etapa {n}" for n in range(1, 5)},
+    datas_calendario.INICIO_PROVA_FINAL: "Início da prova final",
+    datas_calendario.INICIO_TRANCAMENTO: "Início do trancamento",
+    datas_calendario.FIM_TRANCAMENTO: "Fim do trancamento",
 }
 DIAS = ("seg", "ter", "qua", "qui", "sex")
 AUXILIO = {
@@ -77,6 +84,9 @@ class MontadorDeEmail:
     def _assunto(eventos: list[Evento], itens: list[Item]) -> str:
         if any(evento.tipo == PRECISA_LOGIN for evento in eventos):
             return "Entre de novo no SUAPE para continuar recebendo avisos"
+        if eventos[0].entrega is Entrega.RESUMO:
+            total = "1 lembrete" if len(itens) == 1 else f"{len(itens)} lembretes"
+            return f"Seu resumo do dia: {total}"
         # Sem a nota nem as faltas: o assunto aparece na tela bloqueada do celular
         return itens[0].titulo if len(itens) == 1 else f"{len(itens)} novidades no SUAP"
 
@@ -150,6 +160,22 @@ class MontadorDeEmail:
                     refeicoes = [_refeicao(r) + _dias(d) for r, d in dados["refeicoes"].items()]
                     detalhe += f" Refeições: {', '.join(sorted(refeicoes))}."
                 return Item("Mudança no auxílio alimentação", detalhe, link)
+            case TipoAviso.PRAZO_TRABALHO:
+                detalhe = f"{dados['titulo'] or 'Sem título'}. Prazo: {_quando(dados)}."
+                return Item(f"Prazo de trabalho em {disciplina}", detalhe, link, "Abrir trabalho")
+            case TipoAviso.AVALIACAO_CHEGANDO:
+                detalhe = f"{dados['nome'] or 'Sem descrição'}. Data: {_quando(dados)}."
+                if dados["diario"]:
+                    detalhe += f" Diário: {dados['diario'].rstrip('.')}."
+                return Item("Avaliação chegando", detalhe, link)
+            case TipoAviso.FREQUENCIA_BAIXA:
+                onde = f"em {dados['disciplina']}" if dados["disciplina"] else "no período"
+                frequencia = f"{dados['frequencia']:g}".replace(".", ",")
+                detalhe = f"Agora: {frequencia}%, abaixo de {dados['limite']}%."
+                return Item(f"Frequência baixa {onde}", detalhe, link)
+            case TipoAviso.DATAS_CALENDARIO:
+                titulo = MARCOS[dados["marco"]]
+                return Item(titulo, f"{_quando(dados).capitalize()}.", link)
             case "precisa_login":
                 detalhe = (
                     "Seu acesso ao SUAP venceu e os avisos estão parados até você entrar de novo."
@@ -178,6 +204,13 @@ def _dias(dias: list[str]) -> str:
     ordem = {inicio: posicao for posicao, inicio in enumerate(DIAS)}
     em_ordem = sorted(dias, key=lambda dia: ordem.get(dia[:3].lower(), len(DIAS)))
     return f" ({', '.join(dia.replace('_', ' ') for dia in em_ordem)})"
+
+
+def _quando(dados: dict[str, Any]) -> str:
+    # O resumo só sai no dia em que foi montado, então "hoje" e "amanhã" continuam certos
+    dias = dados["dias"]
+    relativo = {0: "hoje", 1: "amanhã"}.get(dias, f"em {dias} dias")
+    return f"{relativo}, {_data(dados['data'])}"
 
 
 def _data(valor: str) -> str:
