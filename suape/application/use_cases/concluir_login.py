@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from suape.application.erros import TermoNaoAceito
-from suape.application.ports.aluno_repository_port import AlunoRepositoryPort
+from suape.application.ports.aluno_repository_port import AlunoRepositoryPort, LoginSalvo
 from suape.application.ports.suap_auth_port import SuapAuthPort
 from suape.domain import termo
 
@@ -15,7 +15,7 @@ class ConcluirLogin:
         self._alunos = alunos
         self._agora = agora
 
-    async def executar(self, codigo: str, verificador: str, termo_versao: str | None) -> int:
+    async def executar(self, codigo: str, verificador: str, termo_versao: str | None) -> LoginSalvo:
         """`termo_versao` é a que o aluno acabou de aceitar no site, se aceitou.
 
         Sem o aceite da versão atual, agora ou num login anterior, nada é guardado.

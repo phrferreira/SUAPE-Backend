@@ -108,7 +108,7 @@ async def consultar(url: str, sql: str, **parametros) -> list:
 
 def test_primeiro_login_cria_o_cadastro(cliente, suap):
     resposta = entrar(cliente, suap)
-    assert resposta.headers["location"] == "http://site.teste/"
+    assert resposta.headers["location"] == "http://site.teste/?novo=1"
     sessao = next(c for c in resposta.headers.get_list("set-cookie") if "suape_sessao" in c)
     assert "HttpOnly" in sessao
     assert "samesite=lax" in sessao.lower()
@@ -162,6 +162,15 @@ async def test_segundo_login_mantem_as_escolhas_e_troca_os_tokens(config, client
     )
     cifra = FernetCifraAdapter(config.chaves_cifra.get_secret_value())
     assert [cifra.decifrar(x["refresh_token_cifrado"]) for x in linhas] == ["renovacao-2"]
+
+
+def test_so_a_conta_recem_criada_volta_como_nova(cliente, suap):
+    assert entrar(cliente, suap).headers["location"] == "http://site.teste/?novo=1"
+    assert entrar(cliente, suap).headers["location"] == "http://site.teste/"
+
+    # Quem apagou a conta e se cadastrou outra vez passa pelos primeiros passos de novo
+    assert cliente.delete("/me").status_code == 204
+    assert entrar(cliente, suap).headers["location"] == "http://site.teste/?novo=1"
 
 
 async def test_login_reativa_acesso_vencido_mas_nao_desfaz_pausa(config, cliente, suap):

@@ -147,12 +147,13 @@ async def preparar(config, validade=timedelta(days=30)):
     alunos = AlunoRepositoryAdapter(
         criar_fabrica_sessao(engine), FernetCifraAdapter(config.chaves_cifra.get_secret_value())
     )
-    cenario.aluno_id = await alunos.salvar_login(
+    salvo = await alunos.salvar_login(
         DadosSuap(str(next(novos_ids)), "Aluna Teste", "aluna@example.com"),
         TokensSuap("acesso-0", "renovacao-0", cenario.agora + validade),
         termo.VERSAO,
         cenario.agora,
     )
+    cenario.aluno_id = salvo.aluno_id
     cenario.alunos = alunos
     transporte = httpx.MockTransport(cenario.suap)
     async with montar_worker(config, transporte, lambda: cenario.agora) as worker:
