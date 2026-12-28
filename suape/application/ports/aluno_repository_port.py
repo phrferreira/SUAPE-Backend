@@ -15,6 +15,12 @@ class Cadastro:
     preferencias: Mapping[TipoAviso, bool]
 
 
+@dataclass(frozen=True)
+class LoginSalvo:
+    aluno_id: int
+    conta_nova: bool
+
+
 class AlunoRepositoryPort(ABC):
     @abstractmethod
     async def termo_aceito(self, suap_user_id: str) -> str | None:
@@ -23,11 +29,11 @@ class AlunoRepositoryPort(ABC):
     @abstractmethod
     async def salvar_login(
         self, dados: DadosSuap, tokens: TokensSuap, termo_versao: str, agora: datetime
-    ) -> int:
+    ) -> LoginSalvo:
         """Cria ou atualiza o aluno, os tokens e as preferências numa só transação.
 
         Quem volta mantém o e-mail e as preferências que escolheu, e a data do aceite se o
-        termo é o mesmo. Devolve o id do aluno.
+        termo é o mesmo.
         """
 
     @abstractmethod

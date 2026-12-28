@@ -42,9 +42,9 @@ async def callback(
     state: str = "",
     code: str = "",
 ) -> RedirectResponse:
-    """Retorno do SUAP. Em caso de falha, volta ao site com `?erro=`."""
+    """Retorno do SUAP. Volta ao site com `?novo=1` na conta recém-criada ou `?erro=` na falha."""
     login = cookie_login.ler(request)
-    aluno_id = None
+    salvo = None
     if login is None or not secrets.compare_digest(login["estado"].encode(), state.encode()):
         erro = "login_expirado"
     elif not code:
@@ -52,7 +52,7 @@ async def callback(
     else:
         erro = None
         try:
-            aluno_id = await concluir_login.executar(code, login["verificador"], login.get("termo"))
+            salvo = await concluir_login.executar(code, login["verificador"], login.get("termo"))
         except LoginRecusado as falha:
             log.warning("Login recusado pelo SUAP: %s", falha)
             erro = "login_recusado"
@@ -63,10 +63,14 @@ async def callback(
             erro = "suap_indisponivel"
 
     destino = config.front_url.rstrip("/") + "/"
-    resposta = RedirectResponse(f"{destino}?erro={erro}" if erro else destino, status_code=303)
+    if erro:
+        destino += f"?erro={erro}"
+    elif salvo and salvo.conta_nova:
+        destino += "?novo=1"
+    resposta = RedirectResponse(destino, status_code=303)
     cookie_login.apagar(resposta)
-    if aluno_id is not None:
-        cookie_sessao.gravar(resposta, {"aluno_id": aluno_id})
+    if salvo is not None:
+        cookie_sessao.gravar(resposta, {"aluno_id": salvo.aluno_id})
     return resposta
 
 

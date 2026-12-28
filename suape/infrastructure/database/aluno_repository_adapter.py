@@ -2,12 +2,16 @@ from collections.abc import Mapping
 from datetime import datetime, time
 from typing import Any
 
-from sqlalchemy import case, delete, or_, select, update
+from sqlalchemy import case, delete, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from suape.application.erros import AlunoNaoEncontrado, PedidoRecente
-from suape.application.ports.aluno_repository_port import AlunoRepositoryPort, Cadastro
+from suape.application.ports.aluno_repository_port import (
+    AlunoRepositoryPort,
+    Cadastro,
+    LoginSalvo,
+)
 from suape.application.ports.cifra_port import CifraPort
 from suape.application.ports.suap_auth_port import DadosSuap, TokensSuap
 from suape.domain.aluno import Aluno, StatusAluno
@@ -30,7 +34,7 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
 
     async def salvar_login(
         self, dados: DadosSuap, tokens: TokensSuap, termo_versao: str, agora: datetime
-    ) -> int:
+    ) -> LoginSalvo:
         async with self._fabrica_sessao.begin() as sessao:
             novo = insert(AlunoModelo).values(
                 suap_user_id=dados.suap_user_id,
@@ -39,7 +43,7 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                 termo_versao=termo_versao,
                 termo_aceito_em=agora,
             )
-            aluno_id = await sessao.scalar(
+            resultado = await sessao.execute(
                 novo.on_conflict_do_update(
                     index_elements=[AlunoModelo.suap_user_id],
                     set_={
@@ -61,8 +65,13 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                             else_=AlunoModelo.status,
                         ),
                     },
-                ).returning(AlunoModelo.id)
+                ).returning(
+                    AlunoModelo.id,
+                    # No Postgres, xmax só é zero na linha recém-criada, não na atualizada
+                    literal_column("alunos.xmax = 0").label("conta_nova"),
+                )
             )
+            aluno_id, conta_nova = resultado.one()
             cifrados = self._cifrar(tokens)
             await sessao.execute(
                 insert(TokenModelo)
@@ -74,7 +83,7 @@ class AlunoRepositoryAdapter(AlunoRepositoryPort):
                 .values([{"aluno_id": aluno_id, "tipo_aviso": t.value} for t in TipoAviso])
                 .on_conflict_do_nothing()
             )
-        return aluno_id
+        return LoginSalvo(aluno_id, conta_nova)
 
     async def obter(self, aluno_id: int) -> Cadastro | None:
         async with self._fabrica_sessao() as sessao:
