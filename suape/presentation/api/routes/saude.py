@@ -6,6 +6,7 @@ router = APIRouter(tags=["saúde"])
 
 
 @router.get("/health")
+@router.head("/health", include_in_schema=False)
 async def saude(verificar_saude: VerificarSaudeDep) -> dict[str, str]:
     if not await verificar_saude.executar():
         raise HTTPException(status_code=503, detail="Banco indisponível")
